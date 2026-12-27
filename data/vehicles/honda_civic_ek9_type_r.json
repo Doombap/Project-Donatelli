@@ -1,0 +1,74 @@
+{
+  "id": "honda_civic_type_r_ek9_2000",
+  "display_name": "2000 Honda Civic Type R (EK9)",
+  "model_path": "res://assets/vehicles/fwd/2000_honda_civic_type_r_ek9.glb",
+  "drivetrain": {
+    "layout": "FWD",
+    "front_torque_split": 1.0,
+    "rear_torque_split": 0.0,
+    "differential_type": "helical_lsd",
+    "lsd_lock_ratio": 0.35
+  },
+  "chassis": {
+    "curb_weight_kg": 1070.0,
+    "weight_distribution_front": 0.62,
+    "wheelbase_m": 2.620,
+    "track_front_m": 1.480,
+    "track_rear_m": 1.480,
+    "length_m": 4.180,
+    "width_m": 1.695,
+    "height_m": 1.360,
+    "com_height_m": 0.48
+  },
+  "engine": {
+    "code": "B16B",
+    "aspiration": "NA_VTEC",
+    "displacement_cc": 1595,
+    "idle_rpm": 850,
+    "redline_rpm": 8400,
+    "peak_power_kw": 136.0,
+    "peak_power_rpm": 8200,
+    "peak_torque_nm": 160.0,
+    "peak_torque_rpm": 7500,
+    "flywheel_inertia_kgm2": 0.14,
+    "torque_curve_nm": [
+      [1000, 95],
+      [2000, 112],
+      [3000, 124],
+      [4000, 132],
+      [5000, 138],
+      [5800, 144],
+      [6200, 152],
+      [7000, 157],
+      [7500, 160],
+      [8200, 158],
+      [8400, 150]
+    ]
+  },
+  "transmission": {
+    "type": "manual_5speed",
+    "final_drive": 4.400,
+    "reverse_ratio": 3.000,
+    "gear_ratios": [3.230, 2.105, 1.458, 1.107, 0.848],
+    "shift_time_s": 0.16
+  },
+  "tires": {
+    "front_size": "195/55R15",
+    "rear_size": "195/55R15",
+    "front_radius_m": 0.298,
+    "rear_radius_m": 0.298,
+    "front_width_m": 0.195,
+    "rear_width_m": 0.195
+  },
+  "brakes": {
+    "max_brake_torque_nm": 2800.0,
+    "front_bias": 0.68,
+    "abs_equipped": true
+  },
+  "aero": {
+    "drag_coefficient": 0.31,
+    "frontal_area_m2": 1.98,
+    "downforce_front_coeff": 0.02,
+    "downforce_rear_coeff": 0.04
+  }
+}

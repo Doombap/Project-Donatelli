@@ -1,0 +1,72 @@
+{
+  "id": "subaru_impreza_22b_sti_1998",
+  "display_name": "1998 Subaru Impreza 22B STi (GC8)",
+  "model_path": "res://assets/vehicles/awd/source/1998_subaru_impreza_22b_sti.glb",
+  "drivetrain": {
+    "layout": "AWD",
+    "front_torque_split": 0.35,
+    "rear_torque_split": 0.65,
+    "differential_type": "dccd_lsd",
+    "lsd_lock_ratio": 0.50
+  },
+  "chassis": {
+    "curb_weight_kg": 1270.0,
+    "weight_distribution_front": 0.60,
+    "wheelbase_m": 2.520,
+    "track_front_m": 1.480,
+    "track_rear_m": 1.500,
+    "length_m": 4.365,
+    "width_m": 1.770,
+    "height_m": 1.390,
+    "com_height_m": 0.47
+  },
+  "engine": {
+    "code": "EJ22G",
+    "aspiration": "turbocharged_boxer4",
+    "displacement_cc": 2212,
+    "idle_rpm": 800,
+    "redline_rpm": 7900,
+    "peak_power_kw": 206.0,
+    "peak_power_rpm": 6000,
+    "peak_torque_nm": 363.0,
+    "peak_torque_rpm": 3200,
+    "flywheel_inertia_kgm2": 0.18,
+    "torque_curve_nm": [
+      [1000, 145],
+      [2000, 210],
+      [2800, 320],
+      [3200, 363],
+      [4000, 360],
+      [5000, 345],
+      [6000, 328],
+      [7000, 285],
+      [7900, 240]
+    ]
+  },
+  "transmission": {
+    "type": "manual_5speed",
+    "final_drive": 4.444,
+    "reverse_ratio": 3.416,
+    "gear_ratios": [3.083, 2.062, 1.545, 1.151, 0.825],
+    "shift_time_s": 0.17
+  },
+  "tires": {
+    "front_size": "235/40R17",
+    "rear_size": "235/40R17",
+    "front_radius_m": 0.310,
+    "rear_radius_m": 0.310,
+    "front_width_m": 0.235,
+    "rear_width_m": 0.235
+  },
+  "brakes": {
+    "max_brake_torque_nm": 3600.0,
+    "front_bias": 0.65,
+    "abs_equipped": true
+  },
+  "aero": {
+    "drag_coefficient": 0.34,
+    "frontal_area_m2": 2.05,
+    "downforce_front_coeff": 0.05,
+    "downforce_rear_coeff": 0.12
+  }
+}

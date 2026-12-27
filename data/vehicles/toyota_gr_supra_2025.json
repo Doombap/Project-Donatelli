@@ -1,0 +1,73 @@
+{
+  "id": "toyota_gr_supra_2025",
+  "display_name": "2025 Toyota GR Supra 3.0 (ADRO Widebody)",
+  "model_path": "res://assets/vehicles/rwd/2025_toyota_gr_supra_adro_widebody_kit.glb",
+  "drivetrain": {
+    "layout": "RWD",
+    "front_torque_split": 0.0,
+    "rear_torque_split": 1.0,
+    "differential_type": "active_lsd",
+    "lsd_lock_ratio": 0.55
+  },
+  "chassis": {
+    "curb_weight_kg": 1535.0,
+    "weight_distribution_front": 0.50,
+    "wheelbase_m": 2.470,
+    "track_front_m": 1.594,
+    "track_rear_m": 1.589,
+    "length_m": 4.380,
+    "width_m": 1.854,
+    "height_m": 1.292,
+    "com_height_m": 0.45
+  },
+  "engine": {
+    "code": "B58B30O1",
+    "aspiration": "turbocharged_i6",
+    "displacement_cc": 2998,
+    "idle_rpm": 700,
+    "redline_rpm": 7000,
+    "peak_power_kw": 285.0,
+    "peak_power_rpm": 6200,
+    "peak_torque_nm": 500.0,
+    "peak_torque_rpm": 3500,
+    "flywheel_inertia_kgm2": 0.22,
+    "torque_curve_nm": [
+      [1000, 260],
+      [1500, 420],
+      [1800, 495],
+      [2500, 500],
+      [3500, 500],
+      [4500, 500],
+      [5000, 495],
+      [5800, 468],
+      [6500, 418],
+      [7000, 365]
+    ]
+  },
+  "transmission": {
+    "type": "manual_6speed",
+    "final_drive": 3.460,
+    "reverse_ratio": 3.727,
+    "gear_ratios": [4.110, 2.315, 1.542, 1.179, 1.000, 0.846],
+    "shift_time_s": 0.18
+  },
+  "tires": {
+    "front_size": "255/35R19",
+    "rear_size": "275/35R19",
+    "front_radius_m": 0.331,
+    "rear_radius_m": 0.338,
+    "front_width_m": 0.255,
+    "rear_width_m": 0.275
+  },
+  "brakes": {
+    "max_brake_torque_nm": 4600.0,
+    "front_bias": 0.62,
+    "abs_equipped": true
+  },
+  "aero": {
+    "drag_coefficient": 0.32,
+    "frontal_area_m2": 2.08,
+    "downforce_front_coeff": 0.08,
+    "downforce_rear_coeff": 0.14
+  }
+}
