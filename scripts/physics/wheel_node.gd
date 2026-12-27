@@ -43,6 +43,9 @@ var _particles: GPUParticles3D
 var _particle_mat: ParticleProcessMaterial
 var _body: RigidBody3D
 var _wheel_inertia: float = 1.15
+var _static_sag: float = 0.08
+var _roll_center_height: float = 0.16
+var _smoothed_v_lat: float = 0.0
 
 
 func attach_glb_wheel_pivots(steer_pivot: Node3D, spin_pivot: Node3D) -> void:
@@ -64,6 +67,9 @@ func setup(body: RigidBody3D, cfg: VehicleConfig, wheel_visual_node: Node3D = nu
 	tire_base_grip = cfg.tire_base_grip
 	tire_stiffness_long = cfg.tire_stiffness_long
 	tire_stiffness_lat = cfg.tire_stiffness_lat
+	_roll_center_height = cfg.com_height_m * 0.32
+	var corner_mass := cfg.curb_weight_kg * (cfg.weight_distribution_front if is_front else (1.0 - cfg.weight_distribution_front)) * 0.5
+	_static_sag = clampf((corner_mass * 9.81) / maxf(spring_stiffness, 1000.0), max_travel * 0.25, max_travel * 0.45)
 	# Effective reflected wheel + half-shaft inertia for smooth 120 Hz integration
 	_wheel_inertia = maxf(2.2 * radius * radius * 6.5, 1.4)
 	current_surface = SurfaceData.get_preset("dry_asphalt")
@@ -144,13 +150,25 @@ func _build_tire_particles() -> void:
 	_particles.process_material = _particle_mat
 
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.34, 0.34)
+	quad.size = Vector2(0.42, 0.42)
 	var draw_mat := StandardMaterial3D.new()
 	draw_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	draw_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	draw_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	draw_mat.vertex_color_use_as_albedo = true
-	draw_mat.albedo_color = Color(1, 1, 1, 0.50)
+	draw_mat.albedo_color = Color(1, 1, 1, 0.42)
+	# Soft radial gradient smoke texture (replaces blocky white square quads)
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color(1, 1, 1, 0.75), Color(1, 1, 1, 0.28), Color(1, 1, 1, 0.0)])
+	grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	var grad_tex := GradientTexture2D.new()
+	grad_tex.gradient = grad
+	grad_tex.fill = GradientTexture2D.FILL_RADIAL
+	grad_tex.fill_from = Vector2(0.5, 0.5)
+	grad_tex.fill_to = Vector2(0.5, 0.0)
+	grad_tex.width = 64
+	grad_tex.height = 64
+	draw_mat.albedo_texture = grad_tex
 	quad.material = draw_mat
 	_particles.draw_pass_1 = quad
 	add_child(_particles)
@@ -184,9 +202,9 @@ func update_suspension(dt: float, anti_roll_force: float) -> void:
 	var cast_len := rest_length + radius * 0.15
 	var current_len := hit_fraction * cast_len
 	compression = clampf(rest_length - current_len, 0.0, max_travel)
-	# Direct 2-sample average for suspension velocity (zero phase lag = zero pogo-bounce!)
-	var raw_comp_vel := clampf((compression - prev_compression) / maxf(dt, 0.0001), -6.0, 6.0)
-	compression_vel = (compression_vel + raw_comp_vel) * 0.5
+	# Smoothed suspension velocity to prevent kerb spike oscillations
+	var raw_comp_vel := clampf((compression - prev_compression) / maxf(dt, 0.0001), -5.0, 5.0)
+	compression_vel = lerpf(compression_vel, raw_comp_vel, clampf(dt * 45.0, 0.0, 1.0))
 
 	if not was_grounded and compression_vel > 0.65:
 		impact_thump = clampf(compression_vel / 4.0, 0.15, 1.0)
@@ -202,7 +220,8 @@ func update_suspension(dt: float, anti_roll_force: float) -> void:
 	if compression > max_travel * 0.85:
 		bump_stop = (compression - max_travel * 0.85) * spring_stiffness * 3.5
 
-	normal_load = maxf(f_spring + f_damp + bump_stop + anti_roll_force, 0.0)
+	var nominal_corner_load := maxf(_static_sag * spring_stiffness, 1500.0)
+	normal_load = clampf(f_spring + f_damp + bump_stop + anti_roll_force, 0.0, nominal_corner_load * 3.4)
 
 	# Apply suspension force at contact offset so Jolt generates natural pitch & roll
 	var force_pos := contact_point - _body.global_position
@@ -244,6 +263,9 @@ func update_tire_and_drive(
 	var point_vel := _body.linear_velocity + _body.angular_velocity.cross(r_vec)
 	var v_long := point_vel.dot(wheel_forward)
 	var v_lat := point_vel.dot(wheel_right)
+	# Tire sidewall relaxation length (~0.32m) for organic rubbery turn-in build-up
+	var relax_rate := clampf(maxf(absf(v_long), 4.0) / 0.32, 10.0, 90.0)
+	_smoothed_v_lat = lerpf(_smoothed_v_lat, v_lat, clampf(dt * relax_rate, 0.0, 1.0))
 
 	# 1. Update wheel angular velocity FIRST with unconditionally stable semi-implicit integration
 	var free_omega := v_long / maxf(radius, 0.1)
@@ -252,7 +274,7 @@ func update_tire_and_drive(
 		# Free-rolling undriven wheel matches ground speed cleanly (zero parasitic drag or oscillation)
 		angular_velocity = free_omega
 	else:
-		var k_tire := (tire_stiffness_long * normal_load * radius * radius) / maxf(absf(v_long), 6.5)
+		var k_tire := (tire_stiffness_long * normal_load * radius * radius) / maxf(absf(v_long), 2.5)
 		var k_imp := (k_tire * dt) / _wheel_inertia
 		var brake_sign := signf(angular_velocity) if absf(angular_velocity) > 0.05 else signf(v_long)
 		var applied_t := drive_torque - brake_sign * total_brake
@@ -268,7 +290,7 @@ func update_tire_and_drive(
 	var tire_out := BrushTireModel.compute_forces(
 		normal_load,
 		v_long,
-		v_lat,
+		_smoothed_v_lat,
 		angular_velocity,
 		radius,
 		tire_base_grip,
@@ -282,9 +304,10 @@ func update_tire_and_drive(
 	# Rolling resistance
 	var rolling_res := -signf(v_long) * current_surface.rolling_resistance * normal_load * clampf(absf(v_long) / 0.5, 0.0, 1.0)
 
-	# Apply longitudinal + lateral tire force directly at contact patch for authentic brake dive, launch squat, and body roll
+	# Apply longitudinal + lateral tire force at roll-center height so body pitches/rolls naturally without tripping
+	var rc_r_vec := contact_point + _body.global_transform.basis.y * _roll_center_height - _body.global_position
 	var force_world := wheel_forward * (tire_out.force_long + rolling_res) + wheel_right * tire_out.force_lat
-	_body.apply_force(force_world, r_vec)
+	_body.apply_force(force_world, rc_r_vec)
 
 	_update_visuals(dt, tire_out.grip_utilization)
 
@@ -293,8 +316,8 @@ func _update_visuals(dt: float, slip_intensity: float) -> void:
 	spin_angle = fmod(spin_angle + angular_velocity * dt, TAU)
 
 	if _glb_steer_pivot and is_instance_valid(_glb_steer_pivot):
-		# Live suspension vertical travel (centered around ~0.10m static sag) + front steering yaw + full 4-wheel spin
-		_glb_steer_pivot.position.y = _glb_base_y + clampf((compression - 0.10) * 1.0, -0.14, 0.14)
+		# Live suspension vertical travel centered around true static sag + front steering yaw + 4-wheel spin
+		_glb_steer_pivot.position.y = _glb_base_y + clampf((compression - _static_sag) * 1.0, -0.14, 0.14)
 		_glb_steer_pivot.rotation.y = steer_angle if is_steerable else 0.0
 		if _glb_spin_pivot and is_instance_valid(_glb_spin_pivot):
 			_glb_spin_pivot.rotation.x = -spin_angle
@@ -307,8 +330,8 @@ func _update_visuals(dt: float, slip_intensity: float) -> void:
 	if _particles:
 		var speed_mps := _body.linear_velocity.length()
 		var emit := is_grounded and (
-			(slip_intensity > current_surface.particle_slip_threshold and speed_mps > 3.5)
-			or (current_surface.audio_profile in ["dirt", "gravel"] and speed_mps > 6.5)
+			(slip_intensity > maxf(current_surface.particle_slip_threshold, 1.35) and speed_mps > 10.0)
+			or (current_surface.audio_profile in ["dirt", "gravel"] and speed_mps > 8.5)
 		)
 		_particles.emitting = emit
 		if emit:

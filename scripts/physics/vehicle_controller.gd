@@ -19,20 +19,21 @@ signal telemetry_updated(telemetry: Dictionary)
 @export var handbrake_recovery_time_s: float = 0.42 ## Smooth grip recovery duration on release
 
 @export_group("Chassis & Body Roll Tuning")
-@export var com_height_scale: float = 0.68 ## Lowers CoM relative to nominal height to keep car planted
+@export var com_height_scale: float = 0.92 ## Realistic CoM height for authentic weight transfer, dive, squat & roll
 @export var anti_roll_scale: float = 1.0 ## Multiplier for front/rear anti-roll bar stiffness
 @export var spring_stiffness_scale: float = 1.0 ## Multiplier for suspension spring stiffness
 @export var damper_scale: float = 1.0 ## Multiplier for bump & rebound damping
+@export var gamepad_countersteer_assist: bool = false ## Optional slide-only counter-steer assist (off by default)
 
 var config: VehicleConfig
 var drivetrain: VehicleDrivetrain
 var wheels: Array[VehicleWheel] = [] ## [FL, FR, RL, RR]
 var _handbrake_state: float = 0.0 ## Smoothed 0..1 handbrake engagement / grip recovery state
 
-# Assists & state
+# Assists & state (ESC off by default so true FWD/RWD/AWD handling shines through; toggle with [V])
 var abs_enabled: bool = true
 var tcs_enabled: bool = true
-var esc_enabled: bool = true
+var esc_enabled: bool = false
 var abs_active: bool = false
 var tcs_active: bool = false
 var esc_active: bool = false
@@ -65,6 +66,7 @@ var grip_right_marker: Marker3D
 var driver_seat_marker: Marker3D
 var camera_rig: Node3D
 var audio_controller: Node
+var input_mgr: VehicleInputManager
 var dashboard_viewport: SubViewport
 var dashboard_cluster: Control
 var driver_controller: Node3D
@@ -108,10 +110,17 @@ func load_vehicle(preset_key: String) -> void:
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	var com_z := (0.5 - config.weight_distribution_front) * config.wheelbase_m
 	center_of_mass = Vector3(0.0, config.com_height_m * com_height_scale, com_z)
+	# Realistic inertia tensor: mass is concentrated between axles (not uniform bumper-to-bumper brick),
+	# giving crisp, nimble yaw turn-in instead of barge-like resistance.
+	inertia = Vector3(
+		mass * (config.height_m * config.height_m + config.length_m * config.length_m) / 12.0 * 0.78,
+		mass * (config.width_m * config.width_m + config.length_m * config.length_m) / 12.0 * 0.62,
+		mass * (config.width_m * config.width_m + config.height_m * config.height_m) / 12.0 * 0.85
+	)
 	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
-	linear_damp = 0.0
+	linear_damp = 0.01
 	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
-	angular_damp = 0.30
+	angular_damp = 0.06
 
 	# Clear previous dynamic children if reloading
 	for child in get_children():
@@ -127,6 +136,15 @@ func load_vehicle(preset_key: String) -> void:
 	_build_lights()
 	_build_camera_and_audio()
 	_build_driver_rig()
+	input_mgr = VehicleInputManager.new()
+	input_mgr.name = "VehicleInputManager"
+	# Single clean steering pipeline: non-linear speed lock keeps front tires in peak grip sweet spot.
+	input_mgr.steer_gamma = 1.25
+	input_mgr.speed_steer_min_scale = 0.13
+	input_mgr.speed_steer_max_kmh = 200.0
+	input_mgr.steer_smoothing = 11.0
+	input_mgr.steer_return_smoothing = 16.0
+	add_child(input_mgr)
 
 
 func _build_chassis_collider() -> void:
@@ -611,9 +629,9 @@ func _physics_process(dt: float) -> void:
 			max_driven_slip = maxf(max_driven_slip, maxf(absf(wheels[0].last_tire_output.slip_ratio), absf(wheels[1].last_tire_output.slip_ratio)))
 		if config.rear_torque_split > 0.05:
 			max_driven_slip = maxf(max_driven_slip, maxf(absf(wheels[2].last_tire_output.slip_ratio), absf(wheels[3].last_tire_output.slip_ratio)))
-		if max_driven_slip > 0.45:
+		if max_driven_slip > 0.55:
 			tcs_active = true
-			tcs_cut = clampf((max_driven_slip - 0.42) * 0.9, 0.0, 0.35)
+			tcs_cut = clampf((max_driven_slip - 0.52) * 0.70, 0.0, 0.25)
 
 	# 3. Rally Handbrake engagement + smooth grip recovery & AWD rear decoupling
 	if input_handbrake > 0.5:
@@ -651,18 +669,13 @@ func _physics_process(dt: float) -> void:
 				var pulse := 0.25 if fmod(Time.get_ticks_msec() * 0.001 * 15.0, 1.0) > 0.45 else 0.70
 				brake_per_wheel[i] *= pulse
 
-	# 5. Speed-sensitive true trigonometric Ackermann steering + subtle counter-steer assist
-	var speed_kmh := speed_mps * 3.6
-	var speed_steer_factor := lerpf(1.0, 0.28, clampf(speed_kmh / 200.0, 0.0, 1.0))
-	var max_steer_rad := deg_to_rad(config.max_steer_deg) * speed_steer_factor
-	# Non-linear steering curve (pow 1.6) gives high-speed precision while preserving full lock
-	var curved_steer := signf(input_steer) * pow(absf(input_steer), 1.6)
-	var steer_rad := curved_steer * max_steer_rad
-
-	# Subtle counter-steer assist when rear slip angle steps out (helps gamepad catch slides naturally)
-	if speed_mps > 8.0 and absf(local_vel.x) > 1.2:
-		var rear_slip := atan2(local_vel.x, maxf(absf(forward_speed), 4.0))
-		steer_rad = clampf(steer_rad + clampf(rear_slip * 0.22, -0.18, 0.18), -max_steer_rad, max_steer_rad)
+	# 5. Single clean Ackermann steering pipeline + optional subtle slide-only gamepad counter-steer
+	var max_steer_rad := deg_to_rad(config.max_steer_deg)
+	var steer_rad := input_steer * max_steer_rad
+	if gamepad_countersteer_assist and input_mgr != null and input_mgr.active_input_source == "Gamepad":
+		if speed_mps > 7.0 and absf(local_vel.x) > 1.8:
+			var slide_ang := atan2(local_vel.x, maxf(absf(forward_speed), 4.0))
+			steer_rad = clampf(steer_rad + clampf(slide_ang * 0.25, -0.14, 0.14), -max_steer_rad, max_steer_rad)
 
 	# True trigonometric Ackermann geometry from wheelbase L and front track W
 	var steer_fl := steer_rad
@@ -716,6 +729,7 @@ func _physics_process(dt: float) -> void:
 		apply_force(df_rear, global_transform.basis * Vector3(0.0, 0.0, config.wheelbase_m * 0.45))
 
 	# 7. Update visual steering wheel (±180° range) and native 3D dashboard needles
+	var speed_kmh := speed_mps * 3.6
 	_update_steering_wheel_visual(input_steer)
 	_update_glb_gauge_needles(drivetrain.rpm, speed_kmh)
 
@@ -749,8 +763,17 @@ func _read_player_inputs(dt: float) -> void:
 	input_handbrake = 1.0 if Input.is_action_pressed("handbrake") else 0.0
 	handbrake_active = input_handbrake > 0.5
 
-	# Smooth keyboard ramp vs immediate analog gamepad response
 	var speed_kmh := linear_velocity.length() * 3.6
+	if input_mgr != null:
+		input_mgr.update_input(dt, speed_kmh)
+		input_steer = input_mgr.steering
+		input_throttle = move_toward(input_throttle, input_mgr.throttle, dt * 12.0)
+		input_brake = move_toward(input_brake, input_mgr.brake, dt * 14.0)
+		input_handbrake = 1.0 if input_mgr.handbrake else 0.0
+		handbrake_active = input_mgr.handbrake
+		return
+
+	# Fallback if input_mgr is absent: smooth keyboard ramp vs analog gamepad
 	var steer_rate := lerpf(5.5, 2.6, clampf(speed_kmh / 180.0, 0.0, 1.0))
 	var return_rate := lerpf(7.5, 4.5, clampf(speed_kmh / 180.0, 0.0, 1.0))
 	if absf(raw_steer) > 0.01:
@@ -802,6 +825,16 @@ func _update_haptics(speed_kmh: float) -> void:
 	if pads.is_empty():
 		return
 
+	var vib_strength := input_mgr.vibration_strength if input_mgr != null else 1.0
+	var vib_enabled := input_mgr.vibration_enabled if input_mgr != null else true
+	if not vib_enabled:
+		Input.stop_joy_vibration(pads[0])
+		return
+	var road_s := input_mgr.vib_road_scale if input_mgr != null else 1.0
+	var slip_s := input_mgr.vib_slip_scale if input_mgr != null else 1.0
+	var rev_s := input_mgr.vib_rev_limiter_scale if input_mgr != null else 1.0
+	var col_s := input_mgr.vib_collision_scale if input_mgr != null else 1.0
+
 	var weak := 0.0
 	var strong := 0.0
 	var max_slip := 0.0
@@ -814,19 +847,26 @@ func _update_haptics(speed_kmh: float) -> void:
 				max_rough = maxf(max_rough, w.current_surface.roughness_amplitude)
 			max_thump = maxf(max_thump, w.impact_thump)
 
-	# Tactile rumble only on rough surfaces/kerbs (smooth dry asphalt stays calm)
-	weak += clampf(max_rough * 7.5 * clampf(speed_kmh / 70.0, 0.0, 1.0), 0.0, 0.22)
-	# Gentle tire scrub only when genuinely sliding past grip limit (never during normal turning!)
-	if max_slip > 0.96 and speed_kmh > 25.0:
-		weak += clampf((max_slip - 0.96) * 0.28, 0.0, 0.16)
-	# Subtle ABS pulse
+	# Tactile rumble (~25-30% stronger) on rough surfaces/kerbs; smooth dry asphalt stays calm
+	weak += clampf(max_rough * 9.5 * clampf(speed_kmh / 70.0, 0.0, 1.0), 0.0, 0.30) * road_s
+	# Tire scrub when sliding past grip limit
+	if max_slip > 0.94 and speed_kmh > 20.0:
+		weak += clampf((max_slip - 0.94) * 0.42, 0.0, 0.24) * slip_s
+		strong = maxf(strong, clampf((max_slip - 0.94) * 0.65, 0.0, 0.40) * slip_s)
+	# Crisp rev-limiter buzz
+	if drivetrain.rev_limiter_cut > 0.0:
+		weak += 0.35 * rev_s
+	# ABS pulse
 	if abs_active:
-		strong = maxf(strong, 0.20)
+		strong = maxf(strong, 0.28)
 	# Suspension thump / collision
-	strong = maxf(strong, clampf(max_thump * 0.35 + _impact_g * 0.16, 0.0, 0.65))
+	strong = maxf(strong, clampf(max_thump * 0.45 + _impact_g * 0.22, 0.0, 0.85) * col_s)
 
-	if weak > 0.04 or strong > 0.04:
-		Input.start_joy_vibration(pads[0], clampf(weak, 0.0, 0.45), clampf(strong, 0.0, 0.65), 0.05)
+	weak = clampf(weak * vib_strength, 0.0, 0.85)
+	strong = clampf(strong * vib_strength, 0.0, 1.0)
+
+	if weak > 0.03 or strong > 0.03:
+		Input.start_joy_vibration(pads[0], weak, strong, 0.08)
 	else:
 		Input.stop_joy_vibration(pads[0])
 

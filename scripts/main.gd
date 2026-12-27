@@ -71,12 +71,14 @@ func _spawn_paddock_vehicle(preset_key: String, spawn_pos: Vector3) -> VehicleCo
 
 
 func _on_player_entered_vehicle(vehicle: VehicleController) -> void:
+	hud.set_active_vehicle(vehicle)
 	hud.set_in_vehicle(true)
 	if not vehicle.telemetry_updated.is_connected(hud.update_vehicle_telemetry):
 		vehicle.telemetry_updated.connect(hud.update_vehicle_telemetry)
 
 
 func _on_player_exited_vehicle(vehicle: VehicleController) -> void:
+	hud.set_active_vehicle(null)
 	hud.set_in_vehicle(false)
 	if vehicle.telemetry_updated.is_connected(hud.update_vehicle_telemetry):
 		vehicle.telemetry_updated.disconnect(hud.update_vehicle_telemetry)

@@ -1,9 +1,10 @@
 class_name VehicleAudioController
 extends Node3D
 
-## Powered by FiringOrderEngineNode (96 kHz Rust physical engine & drivetrain synth GDExtension)
+## Powered by FiringOrderEngineNode (96 kHz Rust physical engine, drivetrain & tire synth GDExtension)
 ## - Exact real-world presets for Subaru 22B STi (EJ22G), GR Supra (B58), Civic EK9 (B16 VTEC).
-## - Smooth idle/off-throttle floor so the engine always stays audibly alive when coasting or idling.
+## - Uses Firing Order's built-in surface-aware dynamic tire screech via set_tire_state(...).
+## - Smooth idle/off-throttle floor so the engine stays audibly alive when coasting or idling.
 ## - Automatic Cabin/Outside mic switching & LOD 2 pause when parked.
 
 const PRESET_DIR := "res://addons/firing_order_engine/presets/cars/"
@@ -35,23 +36,24 @@ func setup(vehicle: VehicleController, cfg: VehicleConfig) -> void:
 		if "impreza" in cfg.id or "subaru" in cfg.id:
 			_fo_player.downpipe_mode = 1
 			_fo_player.gearbox_sound_mode = 1
-			_fo_player.gearbox_whine = 0.22
+			_fo_player.gearbox_whine = 0.12
 		elif "supra" in cfg.id:
 			_fo_player.downpipe_mode = 1
 			_fo_player.gearbox_sound_mode = 1
-			_fo_player.gearbox_whine = 0.12
+			_fo_player.gearbox_whine = 0.06
 		else:
 			_fo_player.downpipe_mode = 1
 			_fo_player.gearbox_sound_mode = 1
-			_fo_player.gearbox_whine = 0.18
+			_fo_player.gearbox_whine = 0.10
 
 		add_child(_fo_player)
-		# Emphasize exhaust & intake so idle and off-throttle overrun stay rich and audible
-		_fo_player.set_mix_levels(1.20, 1.05, 1.0, 0.35, 0.35)
+		# Emphasize exhaust & keep road/wind/intake hiss subtle
+		_fo_player.set_mix_levels(1.20, 0.80, 1.0, 0.12, 0.12)
 
 		# Start parked cars paused (LOD 2 = 0% CPU) until player enters
 		_fo_player.set_lod(2)
 		_fo_player.set_drive_state(cfg.idle_rpm, 0.14, 0.0, false, false)
+		_fo_player.set_tire_state(0.0, 0.0, 0.0, 1.0, 0)
 	else:
 		push_warning("VehicleAudioController: FiringOrderEngineNode GDExtension not loaded!")
 
@@ -64,6 +66,21 @@ func _resolve_preset_path(id_str: String) -> String:
 	return PRESET_DIR + "honda_civic_eg6_sir2_1992.json"
 
 
+func _surface_to_fo_type(surface_id: String) -> int:
+	# 0=DryAsphalt, 1=WetAsphalt, 2=Gravel, 3=Dirt, 4=Ice
+	match surface_id:
+		"wet_asphalt":
+			return 1
+		"gravel":
+			return 2
+		"dirt":
+			return 3
+		"ice":
+			return 4
+		_:
+			return 0
+
+
 func _process(_dt: float) -> void:
 	if _vehicle == null or _fo_player == null or DisplayServer.get_name() == "headless":
 		return
@@ -72,6 +89,7 @@ func _process(_dt: float) -> void:
 	if not active:
 		if _was_active:
 			_fo_player.set_drive_state(_config.idle_rpm, 0.14, 0.0, false, false)
+			_fo_player.set_tire_state(0.0, 0.0, 0.0, 1.0, 0)
 			_fo_player.set_lod(2) # Paused (0% CPU)
 			_was_active = false
 		return
@@ -85,8 +103,6 @@ func _process(_dt: float) -> void:
 	var tel := _vehicle.get_telemetry()
 	var rpm: float = clampf(float(tel["rpm"]), _config.idle_rpm * 0.92, _config.redline_rpm + 200.0)
 	var raw_throttle: float = clampf(float(tel["throttle"]), 0.0, 1.0)
-	# Keep a subtle idle/overrun floor (0.16 at idle -> 0.10 at high-RPM coast) so the engine
-	# never sounds turned off when lifting off the gas pedal!
 	var idle_floor := lerpf(0.18, 0.10, clampf((rpm - _config.idle_rpm) / 4000.0, 0.0, 1.0))
 	var audio_throttle := lerpf(idle_floor, 1.0, raw_throttle)
 	var speed_kmh: float = float(tel["speed_kmh"])
@@ -100,6 +116,34 @@ func _process(_dt: float) -> void:
 		_fo_player.set_mic(desired_mic)
 
 	_fo_player.set_drive_state(rpm, audio_throttle, speed_kmh, limiter, true)
+
+	# Drive Firing Order's built-in Rust tire screech directly from Jolt wheel telemetry
+	var max_slip_long := 0.0
+	var max_slip_lat := 0.0
+	var total_load := 0.0
+	var grounded_count := 0
+	var surf_id := str(tel.get("surface", "dry_asphalt"))
+
+	for w in _vehicle.wheels:
+		if w.is_grounded:
+			grounded_count += 1
+			total_load += w.normal_load
+			max_slip_long = maxf(max_slip_long, absf(w.last_tire_output.slip_ratio))
+			max_slip_lat = maxf(max_slip_lat, absf(sin(w.last_tire_output.slip_angle)))
+			surf_id = w.current_surface.surface_id
+
+	var speed_ms := speed_kmh / 3.6
+	if _vehicle.handbrake_active and speed_ms > 2.0:
+		max_slip_long = maxf(max_slip_long, 0.75)
+
+	var slip_long := clampf(max_slip_long, 0.0, 1.0)
+	var slip_lat := clampf(max_slip_lat, 0.0, 1.0)
+	var lat_vel := absf(_vehicle.linear_velocity.dot(_vehicle.global_transform.basis.x))
+	var slide_ms := sqrt(lat_vel * lat_vel + (slip_long * speed_ms) * (slip_long * speed_ms)) if grounded_count > 0 else 0.0
+	var nom_total := maxf(_config.curb_weight_kg * 9.81, 1000.0)
+	var load_norm := clampf(total_load / nom_total, 0.0, 2.0)
+
+	_fo_player.set_tire_state(slip_long, slip_lat, slide_ms, load_norm, _surface_to_fo_type(surf_id))
 
 	if bool(tel.get("shift_clunk", false)):
 		_fo_player.trigger_shift_clunk(7.5)

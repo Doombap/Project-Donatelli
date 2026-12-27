@@ -67,40 +67,50 @@ static func compute_forces(
 	out.slip_ratio = clampf(slip_ratio, -2.5, 2.5)
 	out.slip_angle = slip_angle
 
-	# 3. Brush stiffness scaled by surface & load
+	# 3. Brush stiffness scaled for crisp ~7.5-9.0 deg peak lateral slip angle
 	var c_x := stiffness_long * surface.slip_stiffness_multiplier * normal_load
-	var c_y := stiffness_lat * surface.slip_stiffness_multiplier * normal_load
-	var f_max := maxf(mu_peak * normal_load, 1.0)
-	var f_slide := mu_slide * normal_load
+	var c_y := stiffness_lat * 1.35 * surface.slip_stiffness_multiplier * normal_load
+	var lat_mult := clampf(lateral_grip_mult, 0.15, 1.0)
+	var f_max_long := maxf(mu_peak * normal_load, 1.0)
+	var f_max_lat := maxf(mu_peak * normal_load * lat_mult, 1.0)
+	var f_slide_long := mu_slide * normal_load
+	var f_slide_lat := mu_slide * normal_load * lat_mult
 
-	# Normalized theoretical slip vector (Friction Ellipse)
-	var sig_x := (c_x * out.slip_ratio) / f_max
-	var sig_y := (c_y * tan_alpha) / f_max
+	# Normalized theoretical slip vector inside the Friction Ellipse (handles handbrake naturally)
+	var sig_x := (c_x * out.slip_ratio) / f_max_long
+	var sig_y := (c_y * tan_alpha) / f_max_lat
 	var sig_total := sqrt(sig_x * sig_x + sig_y * sig_y)
 
 	out.combined_slip = sig_total
 
 	if sig_total < 0.0001:
-		out.force_lat = clampf(-v_lat * normal_load * 0.45, -f_max, f_max)
+		out.force_lat = clampf(-v_lat * normal_load * 0.45, -f_max_lat, f_max_lat)
 		return out
 
-	# 4. Analytical Brush force curve: cubic adhesion up to sig = 3.0, progressive breakaway past peak
-	var f_mag := 0.0
-	if sig_total < 3.0:
-		var s := sig_total / 3.0
-		var brush_factor := 3.0 * s - 3.0 * s * s + s * s * s
-		f_mag = f_max * brush_factor
+	# 4. Communicative Brush curve with Peak Plateau (2.4..3.8) for catchable, progressive slides
+	var brush_norm := 0.0
+	var f_long_cap := f_max_long
+	var f_lat_cap := f_max_lat
+	if sig_total < 2.4:
+		var s := sig_total / 2.4
+		brush_norm = (3.0 * s - 3.0 * s * s + s * s * s) * 0.98
+	elif sig_total <= 3.8:
+		var p := (sig_total - 2.4) / 1.4
+		# Gentle dome: 0.98 -> 1.00 -> 0.96 so driver feels saturation before breakaway
+		brush_norm = 0.98 + 0.02 * sin(p * PI) - 0.02 * p
 	else:
-		var excess := clampf((sig_total - 3.0) / 4.0, 0.0, 1.0)
-		f_mag = lerpf(f_max, f_slide, excess)
+		var excess := clampf((sig_total - 3.8) / 4.5, 0.0, 1.0)
+		brush_norm = 1.0
+		f_long_cap = lerpf(f_max_long * 0.96, f_slide_long, excess)
+		f_lat_cap = lerpf(f_max_lat * 0.96, f_slide_lat, excess)
 
 	# Project total force onto longitudinal and lateral axes (combined slip)
 	var inv_sig := 1.0 / sig_total
-	out.force_long = f_mag * (sig_x * inv_sig)
-	out.force_lat = f_mag * (sig_y * inv_sig) * clampf(lateral_grip_mult, 0.15, 1.0)
+	out.force_long = f_long_cap * brush_norm * (sig_x * inv_sig)
+	out.force_lat = f_lat_cap * brush_norm * (sig_y * inv_sig)
 
 	if low_speed_blend < 1.0:
-		var static_lat := clampf(-v_lat * normal_load * 0.55, -f_max * 0.5, f_max * 0.5)
+		var static_lat := clampf(-v_lat * normal_load * 0.55, -f_max_lat * 0.5, f_max_lat * 0.5)
 		out.force_lat = lerpf(static_lat, out.force_lat, low_speed_blend)
 
 	out.grip_utilization = clampf(sig_total / 3.0, 0.0, 1.5)

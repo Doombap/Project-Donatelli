@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://q2j74fmpxfyk"
-path="res://.godot/imported/2025_toyota_gr_supra_adro_widebody_kit_19.png-110108bbe7dc1bb1a2e795fcd705ad2b.ctex"
+path.s3tc="res://.godot/imported/2025_toyota_gr_supra_adro_widebody_kit_19.png-110108bbe7dc1bb1a2e795fcd705ad2b.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "41a4e95846c61e62d9536ae367fba611"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/vehicles/rwd/2025_toyota_gr_supra_adro_widebody_kit_19.png"
-dest_files=["res://.godot/imported/2025_toyota_gr_supra_adro_widebody_kit_19.png-110108bbe7dc1bb1a2e795fcd705ad2b.ctex"]
+dest_files=["res://.godot/imported/2025_toyota_gr_supra_adro_widebody_kit_19.png-110108bbe7dc1bb1a2e795fcd705ad2b.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

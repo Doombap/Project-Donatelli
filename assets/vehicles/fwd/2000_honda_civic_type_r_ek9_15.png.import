@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bif26s208bcm6"
-path="res://.godot/imported/2000_honda_civic_type_r_ek9_15.png-754df243023d00aa3ca59ffe770efab4.ctex"
+path.s3tc="res://.godot/imported/2000_honda_civic_type_r_ek9_15.png-754df243023d00aa3ca59ffe770efab4.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "764d6526008915c7fc2426a6bdb960bf"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/vehicles/fwd/2000_honda_civic_type_r_ek9_15.png"
-dest_files=["res://.godot/imported/2000_honda_civic_type_r_ek9_15.png-754df243023d00aa3ca59ffe770efab4.ctex"]
+dest_files=["res://.godot/imported/2000_honda_civic_type_r_ek9_15.png-754df243023d00aa3ca59ffe770efab4.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

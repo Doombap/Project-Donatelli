@@ -31,6 +31,7 @@ var _look_yaw: float = 0.0
 var _look_pitch: float = 0.0
 var _orbit_yaw: float = 0.55
 var _orbit_pitch: float = 0.24
+var _chase_yaw_offset: float = 0.0
 
 const BASE_FOV := 65.0
 const MAX_FOV := 80.5
@@ -179,9 +180,19 @@ func _process(dt: float) -> void:
 
 
 func _apply_chase_cam(dt: float, dist_mult: float, height_mult: float, speed_kmh: float) -> void:
+	# Smooth velocity-aligned yaw lag so slip angle, body roll, and rotation read clearly in corners
+	var target_slip_yaw := 0.0
+	if speed_kmh > 10.0 and _vehicle != null:
+		var lv := _vehicle.global_transform.basis.inverse() * _vehicle.linear_velocity
+		if -lv.z > 2.0:
+			var slip := atan2(lv.x, maxf(-lv.z, 2.0))
+			target_slip_yaw = -clampf(slip * 0.65, -0.45, 0.45)
+	_chase_yaw_offset = lerpf(_chase_yaw_offset, target_slip_yaw, clampf(dt * 5.0, 0.0, 1.0))
+
 	var back_dist := _config.length_m * dist_mult + clampf(speed_kmh / 200.0, 0.0, 0.75)
 	var cam_height := _config.height_m * height_mult
-	var rotated_back := Vector3(sin(_look_yaw) * back_dist, cam_height, cos(_look_yaw) * back_dist)
-	var local_target := rotated_back + Vector3(-_vehicle.input_steer * 0.40, 0.0, 0.0)
-	camera.position = camera.position.lerp(local_target, clampf(dt * 9.0, 0.0, 1.0))
+	var yaw := _look_yaw + _chase_yaw_offset
+	var rotated_back := Vector3(sin(yaw) * back_dist, cam_height, cos(yaw) * back_dist)
+	var local_target := rotated_back + Vector3(-_vehicle.input_steer * 0.35, 0.0, 0.0)
+	camera.position = camera.position.lerp(local_target, clampf(dt * 8.5, 0.0, 1.0))
 	camera.look_at(_vehicle.to_global(Vector3(0.0, _config.height_m * 0.52, -2.0)), Vector3.UP)

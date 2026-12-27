@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cas21l4c5itwl"
-path="res://.godot/imported/1998_subaru_impreza_22b_sti_18.png-a5c637b54c63fb00897a1bcdbb63d7c5.ctex"
+path.s3tc="res://.godot/imported/1998_subaru_impreza_22b_sti_18.png-a5c637b54c63fb00897a1bcdbb63d7c5.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8b0866cfe493307d2f9dd576b5394c8f"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/vehicles/awd/source/1998_subaru_impreza_22b_sti_18.png"
-dest_files=["res://.godot/imported/1998_subaru_impreza_22b_sti_18.png-a5c637b54c63fb00897a1bcdbb63d7c5.ctex"]
+dest_files=["res://.godot/imported/1998_subaru_impreza_22b_sti_18.png-a5c637b54c63fb00897a1bcdbb63d7c5.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

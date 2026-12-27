@@ -21,6 +21,7 @@ func _ready() -> void:
 	_build_multi_surface_pads()
 	_build_suspension_bump_strip()
 	_build_slalom_and_handling()
+	_build_reference_circuit()
 
 
 func _make_proto_mat(folder: String, file_name: String, tint: Color = Color.WHITE, roughness: float = 0.82, uv_scale: float = 0.25) -> StandardMaterial3D:
@@ -313,6 +314,112 @@ func _build_suspension_bump_strip() -> void:
 	_add_surface_box(strip, "RampDown", Vector3(0.0, 0.55, -102.0), Vector3(8.0, 0.3, 12.0), ramp_mat, "dry_asphalt", Vector3(-9.5, 0.0, 0.0))
 
 	_add_sign(strip, "SUSPENSION & BUMP STRIP", Vector3(0.0, 3.2, 6.0))
+
+
+func _build_reference_circuit() -> void:
+	## Realistic 12m-wide reference handling loop ahead of the paddock:
+	## edge lines, dashed centerline, low-profile red/white apex kerbs, braking boards, cones & speed poles.
+	var circuit := Node3D.new()
+	circuit.name = "ReferenceHandlingCircuit"
+	add_child(circuit)
+
+	var white_mat := StandardMaterial3D.new()
+	white_mat.albedo_color = Color(0.95, 0.96, 0.98)
+	white_mat.roughness = 0.72
+
+	var red_mat := StandardMaterial3D.new()
+	red_mat.albedo_color = Color(0.88, 0.16, 0.14)
+	red_mat.roughness = 0.72
+
+	var cone_mat := StandardMaterial3D.new()
+	cone_mat.albedo_color = Color(1.0, 0.42, 0.06)
+	cone_mat.roughness = 0.55
+
+	var pole_mat := StandardMaterial3D.new()
+	pole_mat.albedo_color = Color(0.82, 0.85, 0.90)
+	pole_mat.roughness = 0.5
+
+	# Closed reference loop waypoints (X, Z) clear of spawn (0, 0)
+	var pts: Array[Vector2] = [
+		Vector2(50.0, -70.0),
+		Vector2(180.0, -70.0),   # Main braking straight
+		Vector2(235.0, -105.0),  # T1 fast right sweeper
+		Vector2(245.0, -195.0),
+		Vector2(195.0, -245.0),  # T2 90° corner
+		Vector2(125.0, -245.0),
+		Vector2(105.0, -295.0),  # T3 chicane entry
+		Vector2(55.0, -325.0),   # T4 tight hairpin
+		Vector2(10.0, -280.0),
+		Vector2(10.0, -130.0),   # Back straight toward paddock
+		Vector2(25.0, -85.0),
+	]
+
+	var edge_xforms: Array[Transform3D] = []
+	var dash_xforms: Array[Transform3D] = []
+	var pole_xforms: Array[Transform3D] = []
+	var cone_xforms: Array[Transform3D] = []
+	var half_w := 6.0 # 12m wide realistic road
+
+	for i in range(pts.size()):
+		var a := pts[i]
+		var b := pts[(i + 1) % pts.size()]
+		var dir := (b - a)
+		var seg_len := dir.length()
+		var fwd := dir / maxf(seg_len, 0.01)
+		var right := Vector2(-fwd.y, fwd.x)
+		var yaw := atan2(-fwd.x, -fwd.y)
+
+		var steps := maxi(int(seg_len / 8.0), 1)
+		for s in range(steps):
+			var t := (float(s) + 0.5) / float(steps)
+			var p := a.lerp(b, t)
+			var basis := Basis(Vector3.UP, yaw)
+
+			# Left & right white edge strips
+			edge_xforms.append(Transform3D(basis, Vector3(p.x - right.x * half_w, 0.012, p.y - right.y * half_w)))
+			edge_xforms.append(Transform3D(basis, Vector3(p.x + right.x * half_w, 0.012, p.y + right.y * half_w)))
+
+			# Centerline dashes every other step
+			if s % 2 == 0:
+				dash_xforms.append(Transform3D(basis, Vector3(p.x, 0.014, p.y)))
+
+			# Roadside speed-reference poles every ~16m
+			if s % 2 == 0:
+				pole_xforms.append(Transform3D(Basis.IDENTITY, Vector3(p.x + right.x * (half_w + 2.2), 1.0, p.y + right.y * (half_w + 2.2))))
+				pole_xforms.append(Transform3D(Basis.IDENTITY, Vector3(p.x - right.x * (half_w + 2.2), 1.0, p.y - right.y * (half_w + 2.2))))
+
+		# Painted apex kerb + orange apex cone at every corner waypoint
+		for k in range(5):
+			var kp := a + fwd * (float(k - 2) * 1.8)
+			var km := red_mat if (k % 2 == 0) else white_mat
+			_add_surface_box(circuit, "Kerb_%d_%d" % [i, k], Vector3(kp.x - right.x * (half_w - 0.55), 0.015, kp.y - right.y * (half_w - 0.55)), Vector3(1.1, 0.03, 1.8), km, "kerb", Vector3(0.0, rad_to_deg(yaw), 0.0), false)
+		cone_xforms.append(Transform3D(Basis.IDENTITY, Vector3(a.x - right.x * (half_w + 0.6), 0.32, a.y - right.y * (half_w + 0.6))))
+
+	var edge_mesh := BoxMesh.new()
+	edge_mesh.size = Vector3(0.28, 0.02, 8.2)
+	_add_multimesh(circuit, "CircuitEdgeLines", edge_mesh, white_mat, edge_xforms, false)
+
+	var dash_mesh := BoxMesh.new()
+	dash_mesh.size = Vector3(0.22, 0.02, 3.6)
+	_add_multimesh(circuit, "CircuitCenterDashes", dash_mesh, white_mat, dash_xforms, false)
+
+	var pole_mesh := CylinderMesh.new()
+	pole_mesh.top_radius = 0.07
+	pole_mesh.bottom_radius = 0.07
+	pole_mesh.height = 2.0
+	_add_multimesh(circuit, "CircuitSpeedPoles", pole_mesh, pole_mat, pole_xforms, false)
+
+	var cone_mesh := CylinderMesh.new()
+	cone_mesh.top_radius = 0.06
+	cone_mesh.bottom_radius = 0.22
+	cone_mesh.height = 0.64
+	_add_multimesh(circuit, "CircuitApexCones", cone_mesh, cone_mat, cone_xforms, false)
+
+	# Braking distance markers approaching T1 along the main straight (Z = -70)
+	_add_sign(circuit, "CIRCUIT ->", Vector3(32.0, 3.0, -70.0), -90.0)
+	_add_sign(circuit, "150m", Vector3(85.0, 2.4, -79.0), -90.0)
+	_add_sign(circuit, "100m", Vector3(120.0, 2.4, -79.0), -90.0)
+	_add_sign(circuit, "50m", Vector3(155.0, 2.4, -79.0), -90.0)
 
 
 func _build_slalom_and_handling() -> void:

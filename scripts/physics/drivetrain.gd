@@ -94,9 +94,12 @@ func step(
 		else:
 			clutch_engagement = 0.0
 
-	# 2. Automatic transmission logic (single clean pass — never oscillates 1 <-> R)
+	# 2. Automatic transmission logic (driven by true ground speed — prevents wheelspin gear-hunting!)
 	if auto_shift and not is_shifting and _shift_cooldown <= 0.0:
-		_update_auto_shift(raw_throttle, raw_brake, forward_speed_mps)
+		var wheel_r := maxf(config.rear_radius_m if config.rear_torque_split >= config.front_torque_split else config.front_radius_m, 0.22)
+		var g_ratio := absf(get_gear_ratio(gear) * config.final_drive)
+		var ground_rpm := absf(forward_speed_mps / wheel_r) * g_ratio * (60.0 / TAU)
+		_update_auto_shift(raw_throttle, raw_brake, forward_speed_mps, ground_rpm)
 
 	# In auto_shift Reverse, S (raw_brake) drives backwards and W (raw_throttle) brakes
 	var drive_pedal := raw_throttle
@@ -142,14 +145,18 @@ func step(
 	elif gear == 0:
 		clutch_engagement = 0.0
 
-	# 6. Engine torque & RPM integration
+	# 6. Engine torque & RPM integration (turbo boost actively modulates torque delivery!)
 	var raw_torque := config.sample_engine_torque(rpm)
+	if config.aspiration.begins_with("turbo"):
+		var boost_norm := clampf(turbo_boost_bar / 1.35, 0.0, 1.0)
+		raw_torque *= lerpf(0.78, 1.08, boost_norm)
 	var engine_torque := 0.0
 	if rev_limiter_cut > 0.0:
 		engine_torque = -raw_torque * 0.15
 	else:
 		var drive_t := raw_torque * eff_throttle
-		var brake_t := -(10.0 + 0.007 * rpm) * (1.0 - eff_throttle)
+		# Stronger off-throttle engine braking enables natural lift-off weight transfer / turn-in
+		var brake_t := -(16.0 + 0.013 * rpm) * (1.0 - eff_throttle)
 		engine_torque = drive_t + brake_t
 
 	# Idle governor
@@ -157,13 +164,25 @@ func step(
 		engine_torque += (config.idle_rpm - rpm) * 0.3
 
 	var free_rpm := rpm + (engine_torque / maxf(config.flywheel_inertia_kgm2, 0.10)) * dt * (60.0 / TAU) * 0.35
-	if gear == 0 or is_shifting:
+	if gear == 0:
 		rpm = free_rpm
+	elif is_shifting:
+		# Crisp rev-match blip on downshifts so rear axle stays settled
+		if target_gear < gear and target_gear >= 1:
+			var next_ratio := absf(get_gear_ratio(target_gear) * config.final_drive)
+			var wheel_r := maxf(config.rear_radius_m if config.rear_torque_split >= config.front_torque_split else config.front_radius_m, 0.22)
+			var match_rpm := clampf(absf(forward_speed_mps / wheel_r) * next_ratio * (60.0 / TAU), config.idle_rpm, config.redline_rpm * 0.96)
+			rpm = lerpf(rpm, match_rpm, clampf(dt * 18.0, 0.0, 1.0))
+		else:
+			rpm = free_rpm
 	else:
-		# Blend engine RPM cleanly toward wheel-coupled RPM
-		var launch_floor := config.idle_rpm + eff_throttle * 2600.0
-		var coupled_rpm := maxf(wheel_rpm, launch_floor if absf(forward_speed_mps) < 7.0 else config.idle_rpm)
-		rpm = lerpf(rpm, coupled_rpm, clampf(dt * 14.0, 0.0, 1.0))
+		# Couple engine RPM smoothly to real vehicle ground speed + gentle launch slip (no fake redline spikes at 19 km/h)
+		var wheel_r := maxf(config.rear_radius_m if config.rear_torque_split >= config.front_torque_split else config.front_radius_m, 0.22)
+		var ground_rpm := absf(forward_speed_mps / wheel_r) * absf(total_ratio) * (60.0 / TAU)
+		var launch_floor := config.idle_rpm + eff_throttle * 1800.0
+		var ref_rpm := lerpf(ground_rpm, maxf(wheel_rpm, ground_rpm), 0.25)
+		var coupled_rpm := maxf(ref_rpm, launch_floor if absf(forward_speed_mps) < 6.0 else config.idle_rpm)
+		rpm = lerpf(rpm, coupled_rpm, clampf(dt * 12.0, 0.0, 1.0))
 	rpm = clampf(rpm, config.idle_rpm * 0.88, config.redline_rpm + 180.0)
 
 	# 7. Output torque at axles & differentials
@@ -216,7 +235,7 @@ func _apply_differential(axle_torque: float, omega_left: float, omega_right: flo
 			return Vector2(axle_torque * (0.5 - bias), axle_torque * (0.5 + bias))
 
 
-func _update_auto_shift(raw_throttle: float, raw_brake: float, forward_speed_mps: float) -> void:
+func _update_auto_shift(raw_throttle: float, raw_brake: float, forward_speed_mps: float, ground_rpm: float) -> void:
 	if gear == -1:
 		# Only shift out of Reverse when player presses forward throttle and is nearly stopped
 		if raw_throttle > 0.15 and raw_brake < 0.05 and forward_speed_mps > -1.0:
@@ -229,12 +248,13 @@ func _update_auto_shift(raw_throttle: float, raw_brake: float, forward_speed_mps
 			_begin_shift(-1)
 			return
 
-		var upshift_rpm := lerpf(config.redline_rpm * 0.55, config.redline_rpm * 0.92, clampf(raw_throttle, 0.0, 1.0))
-		var downshift_rpm := lerpf(config.idle_rpm + 900.0, config.redline_rpm * 0.54, clampf(raw_throttle, 0.0, 1.0))
+		# Use true ground-speed RPM with wide hysteresis so gears never hunt 1->3->2->4 at 20 km/h
+		var upshift_rpm := lerpf(config.redline_rpm * 0.62, config.redline_rpm * 0.92, clampf(raw_throttle, 0.0, 1.0))
+		var downshift_rpm := lerpf(config.idle_rpm + 900.0, config.redline_rpm * 0.44, clampf(raw_throttle, 0.0, 1.0))
 
-		if rpm >= upshift_rpm and gear < config.gear_ratios.size():
+		if ground_rpm >= upshift_rpm and raw_throttle > 0.08 and gear < config.gear_ratios.size():
 			_begin_shift(gear + 1)
-		elif rpm <= downshift_rpm and gear > 1:
+		elif ground_rpm <= downshift_rpm and gear > 1:
 			_begin_shift(gear - 1)
 	elif gear == 0:
 		if raw_throttle > 0.15:

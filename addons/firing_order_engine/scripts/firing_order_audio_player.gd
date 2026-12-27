@@ -114,6 +114,11 @@ func configure_turbo(enabled: bool, max_boost_bar: float, spool_tau: float = 1.0
 	if engine_node != null:
 		engine_node.configure_turbo(enabled, max_boost_bar, spool_tau, whistle, bov_mode)
 
+## Drive surface-aware dynamic tire screech (`surface_type`: 0=DryAsphalt, 1=WetAsphalt, 2=Gravel, 3=Dirt, 4=Ice).
+func set_tire_state(slip_long: float, slip_lat: float, slide_speed_ms: float, load_norm: float = 1.0, surface_type: int = 0) -> void:
+	if engine_node != null:
+		engine_node.set_tire_state(slip_long, slip_lat, slide_speed_ms, load_norm, surface_type)
+
 ## Set live gearbox sound (`kind`: 0=StreetHelical, 1=Sport, 2=StraightCutDogbox, `whine`: 0..2).
 func set_gearbox(kind: int, whine: float = 0.0) -> void:
 	gearbox_sound_mode = clampi(kind, 0, 2)

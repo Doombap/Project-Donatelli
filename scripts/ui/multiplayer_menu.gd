@@ -135,9 +135,10 @@ func _ready() -> void:
 
 	vb.add_child(HSeparator.new())
 
-	# GodotSteam P2P Section
+	# GodotSteam P2P Section (lazy-connects on demand so Steam Input doesn't hijack solo gamepad)
 	var steam_hdr := Label.new()
-	steam_hdr.text = "Steam P2P Lobby (GodotSteam): %s" % ("DETECTED" if NetworkManager.steam_available else "Addon Not Installed Yet")
+	var s_state := "CONNECTED (Spacewar 480)" if NetworkManager.steam_available else ("Ready (Click Host/Join to connect Steam)" if NetworkManager.steam_addon_present else "Addon Not Installed")
+	steam_hdr.text = "Steam P2P Lobby (GodotSteam): %s" % s_state
 	vb.add_child(steam_hdr)
 
 	var steam_row := HBoxContainer.new()
@@ -146,7 +147,7 @@ func _ready() -> void:
 
 	var s_host := Button.new()
 	s_host.text = "Host Steam Lobby"
-	s_host.disabled = not NetworkManager.steam_available
+	s_host.disabled = not NetworkManager.steam_addon_present
 	s_host.pressed.connect(func(): _status_label.text = NetworkManager.host_steam_lobby())
 	steam_row.add_child(s_host)
 
@@ -157,12 +158,38 @@ func _ready() -> void:
 
 	var s_join := Button.new()
 	s_join.text = "Join"
-	s_join.disabled = not NetworkManager.steam_available
+	s_join.disabled = not NetworkManager.steam_addon_present
 	s_join.pressed.connect(func():
 		var lid := int(_steam_lobby_edit.text.strip_edges())
 		_status_label.text = NetworkManager.join_steam_lobby(lid)
 	)
 	steam_row.add_child(s_join)
+
+	var steam_actions := HBoxContainer.new()
+	steam_actions.add_theme_constant_override("separation", 8)
+	vb.add_child(steam_actions)
+
+	var s_copy := Button.new()
+	s_copy.text = "Copy Lobby ID"
+	s_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s_copy.disabled = not NetworkManager.steam_addon_present
+	s_copy.pressed.connect(func():
+		if NetworkManager.current_lobby_id != 0:
+			DisplayServer.clipboard_set(str(NetworkManager.current_lobby_id))
+			_status_label.text = "Copied Lobby ID: %d" % NetworkManager.current_lobby_id
+		else:
+			_status_label.text = "Host a Steam Lobby first."
+	)
+	steam_actions.add_child(s_copy)
+
+	var s_inv := Button.new()
+	s_inv.text = "Invite Friends"
+	s_inv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s_inv.disabled = not NetworkManager.steam_addon_present
+	s_inv.pressed.connect(func():
+		NetworkManager.open_steam_invite_overlay()
+	)
+	steam_actions.add_child(s_inv)
 
 	_players_label = Label.new()
 	_players_label.text = "Connected Players: Solo"

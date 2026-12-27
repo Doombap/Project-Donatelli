@@ -81,14 +81,49 @@ func _physics_process(dt: float) -> void:
 	elif Input.is_action_just_pressed("jump"):
 		velocity.y = JUMP_VELOCITY
 
-	var move_x := Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
-	var move_z := Input.get_action_strength("brake") - Input.get_action_strength("throttle")
+	# Gamepad Right Stick camera look on foot
+	var pads := Input.get_connected_joypads()
+	var joy_move_x := 0.0
+	var joy_move_z := 0.0
+	var joy_sprint := false
+	if not pads.is_empty():
+		var pid := pads[0]
+		var rx := Input.get_joy_axis(pid, JOY_AXIS_RIGHT_X)
+		var ry := Input.get_joy_axis(pid, JOY_AXIS_RIGHT_Y)
+		if absf(rx) > 0.15:
+			_yaw -= rx * dt * 2.4
+			rotation.y = _yaw
+		if absf(ry) > 0.15:
+			_pitch = clampf(_pitch - ry * dt * 1.9, -1.35, 1.35)
+			head_pivot.rotation.x = _pitch
+		# Left Stick walk on foot (instead of gas/brake triggers)
+		var lx := Input.get_joy_axis(pid, JOY_AXIS_LEFT_X)
+		var ly := Input.get_joy_axis(pid, JOY_AXIS_LEFT_Y)
+		if absf(lx) > 0.15:
+			joy_move_x = lx
+		if absf(ly) > 0.15:
+			joy_move_z = ly
+		joy_sprint = Input.is_joy_button_pressed(pid, JOY_BUTTON_LEFT_STICK)
+
+	var kb_x := 0.0
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+		kb_x += 1.0
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+		kb_x -= 1.0
+	var kb_z := 0.0
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+		kb_z += 1.0
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+		kb_z -= 1.0
+
+	var move_x := joy_move_x if absf(joy_move_x) > absf(kb_x) else kb_x
+	var move_z := joy_move_z if absf(joy_move_z) > absf(kb_z) else kb_z
 	var wish_dir := (global_transform.basis * Vector3(move_x, 0.0, move_z))
 	wish_dir.y = 0.0
-	if wish_dir.length_squared() > 0.001:
+	if wish_dir.length_squared() > 1.0:
 		wish_dir = wish_dir.normalized()
 
-	var spd := SPRINT_SPEED if Input.is_action_pressed("sprint") else WALK_SPEED
+	var spd := SPRINT_SPEED if (Input.is_action_pressed("sprint") or joy_sprint) else WALK_SPEED
 	velocity.x = lerpf(velocity.x, wish_dir.x * spd, clampf(dt * 12.0, 0.0, 1.0))
 	velocity.z = lerpf(velocity.z, wish_dir.z * spd, clampf(dt * 12.0, 0.0, 1.0))
 	move_and_slide()
@@ -117,7 +152,7 @@ func _update_vehicle_interact_detection() -> void:
 	if found != _nearby_vehicle:
 		_nearby_vehicle = found
 		if _nearby_vehicle:
-			interact_prompt_changed.emit("[F] Enter %s (%s)" % [_nearby_vehicle.config.display_name, _nearby_vehicle.config.drivetrain_layout])
+			interact_prompt_changed.emit("[F / Y] Enter %s (%s)" % [_nearby_vehicle.config.display_name, _nearby_vehicle.config.drivetrain_layout])
 		else:
 			interact_prompt_changed.emit("")
 

@@ -172,52 +172,58 @@ static func load_from_json(json_path: String) -> VehicleConfig:
 
 
 func _compute_suspension_defaults() -> void:
-	# Real-world street/sports/rally ride frequencies (1.45–1.70 Hz) for genuine weight transfer,
-	# brake dive, launch squat, cornering roll, and plush bump absorption.
+	# Grounded Sim street/sport ride frequencies (1.50–1.70 Hz) with real asymmetric damping
+	# for authentic weight transfer, dive, squat, body roll, and plush bump absorption.
 	var front_corner_mass := curb_weight_kg * weight_distribution_front * 0.5
 	var rear_corner_mass := curb_weight_kg * (1.0 - weight_distribution_front) * 0.5
-	var freq_front := 1.95
-	var freq_rear := 2.00
+	var freq_front := 1.55
+	var freq_rear := 1.60
 	suspension_rest_length_m = 0.36
-	suspension_travel_m = 0.20
+	suspension_travel_m = 0.17
 
 	if drivetrain_layout == "RWD":
-		freq_front = 2.05
-		freq_rear = 2.10
-		suspension_travel_m = 0.18
-		tire_base_grip = 1.32
-		tire_stiffness_long = 18.0
-		tire_stiffness_lat = 13.5
-	elif drivetrain_layout == "AWD":
-		freq_front = 1.90
-		freq_rear = 1.95
-		suspension_travel_m = 0.21
-		tire_base_grip = 1.28
-		tire_stiffness_long = 17.5
-		tire_stiffness_lat = 13.0
-	else:
-		tire_base_grip = 1.24
+		freq_front = 1.68
+		freq_rear = 1.72
+		suspension_travel_m = 0.16
+		tire_base_grip = 1.12
 		tire_stiffness_long = 16.5
-		tire_stiffness_lat = 12.5
+		tire_stiffness_lat = 15.5
+	elif drivetrain_layout == "AWD":
+		freq_front = 1.58
+		freq_rear = 1.62
+		suspension_travel_m = 0.18
+		tire_base_grip = 1.12
+		tire_stiffness_long = 16.5
+		tire_stiffness_lat = 15.5
+	else:
+		tire_base_grip = 1.06
+		tire_stiffness_long = 15.5
+		tire_stiffness_lat = 15.0
 
 	var omega_f := TAU * freq_front
 	var omega_r := TAU * freq_rear
 	spring_stiffness_front = front_corner_mass * omega_f * omega_f
 	spring_stiffness_rear = rear_corner_mass * omega_r * omega_r
 
-	# Planted tuned rally/street damping (0.58 bump / 0.78 rebound)
+	# Real street/sport asymmetric damping (0.32 bump for compliance, 0.52 rebound for control)
 	var crit_f := 2.0 * sqrt(spring_stiffness_front * front_corner_mass)
 	var crit_r := 2.0 * sqrt(spring_stiffness_rear * rear_corner_mass)
-	bump_damping_front = crit_f * 0.58
-	rebound_damping_front = crit_f * 0.78
-	bump_damping_rear = crit_r * 0.58
-	rebound_damping_rear = crit_r * 0.78
+	bump_damping_front = crit_f * 0.32
+	rebound_damping_front = crit_f * 0.52
+	bump_damping_rear = crit_r * 0.32
+	rebound_damping_rear = crit_r * 0.52
 
-	# Strong anti-roll bars keep body roll planted (~1.5-2.5 deg) while preserving bump compliance
-	anti_roll_front = spring_stiffness_front * 0.65
-	anti_roll_rear = spring_stiffness_rear * 0.58
+	# Balanced layout-specific anti-roll bars (crisp turn-in, minimal understeer)
 	if drivetrain_layout == "FWD":
-		anti_roll_rear = spring_stiffness_rear * 0.68
+		anti_roll_front = spring_stiffness_front * 0.34
+		anti_roll_rear = spring_stiffness_rear * 0.46
+	elif drivetrain_layout == "RWD":
+		anti_roll_front = spring_stiffness_front * 0.42
+		anti_roll_rear = spring_stiffness_rear * 0.34
+	else:
+		# AWD Impreza 22B: slightly stiffer rear ARB fights 58/42 front-heavy understeer
+		anti_roll_front = spring_stiffness_front * 0.34
+		anti_roll_rear = spring_stiffness_rear * 0.44
 
 	# Interior eye & seat placement relative to ground-aligned GLB (JDM RHD for EK9 & 22B, LHD for GR Supra)
 	is_rhd = ("civic" in id or "impreza" in id)

@@ -16,6 +16,7 @@ const MAX_PLAYERS := 8
 const DEFAULT_PORT := 7777
 const STEAM_APP_ID := 480 ## Spacewar test AppID for GodotSteam development
 
+var steam_addon_present: bool = false
 var steam_available: bool = false
 var current_lobby_id: int = 0
 var local_player_name: String = "Driver"
@@ -41,20 +42,35 @@ func _process(_dt: float) -> void:
 
 
 func _detect_godotsteam() -> void:
-	if Engine.has_singleton("Steam") and ClassDB.class_exists("SteamMultiplayerPeer"):
+	# Lazy initialization: do NOT call steamInitEx(480) on startup so Steam Input
+	# does not hijack XInput gamepads during solo play.
+	steam_addon_present = Engine.has_singleton("Steam") and ClassDB.class_exists("SteamMultiplayerPeer")
+	if steam_addon_present:
 		_steam_singleton = Engine.get_singleton("Steam")
-		var init_res = _steam_singleton.call("steamInitEx", STEAM_APP_ID, true)
-		if typeof(init_res) == TYPE_DICTIONARY and int(init_res.get("status", 1)) == 0:
-			steam_available = true
-			if _steam_singleton.has_method("getPersonaName"):
-				local_player_name = str(_steam_singleton.call("getPersonaName"))
-			if _steam_singleton.has_signal("lobby_created"):
-				_steam_singleton.connect("lobby_created", _on_steam_lobby_created)
-			if _steam_singleton.has_signal("lobby_joined"):
-				_steam_singleton.connect("lobby_joined", _on_steam_lobby_joined)
-			return
 	steam_available = false
 	local_player_name = "Driver_%d" % (randi() % 900 + 100)
+
+
+func init_steam() -> String:
+	if steam_available:
+		return "OK"
+	if not steam_addon_present:
+		return "GodotSteam GDExtension not found in addons/godotsteam/."
+	if _steam_singleton == null:
+		_steam_singleton = Engine.get_singleton("Steam")
+	var init_res = _steam_singleton.call("steamInitEx", STEAM_APP_ID, true)
+	if typeof(init_res) == TYPE_DICTIONARY and int(init_res.get("status", 1)) == 0:
+		steam_available = true
+		if _steam_singleton.has_method("getPersonaName"):
+			local_player_name = str(_steam_singleton.call("getPersonaName"))
+		if _steam_singleton.has_signal("lobby_created") and not _steam_singleton.is_connected("lobby_created", _on_steam_lobby_created):
+			_steam_singleton.connect("lobby_created", _on_steam_lobby_created)
+		if _steam_singleton.has_signal("lobby_joined") and not _steam_singleton.is_connected("lobby_joined", _on_steam_lobby_joined):
+			_steam_singleton.connect("lobby_joined", _on_steam_lobby_joined)
+		if _steam_singleton.has_signal("join_requested") and not _steam_singleton.is_connected("join_requested", _on_steam_join_requested):
+			_steam_singleton.connect("join_requested", _on_steam_join_requested)
+		return "OK"
+	return "Steam failed to initialize (make sure Steam client is running)."
 
 
 func is_online() -> bool:
@@ -63,7 +79,9 @@ func is_online() -> bool:
 
 func host_steam_lobby() -> String:
 	if not steam_available:
-		return "GodotSteam GDExtension not found in addons/godotsteam/. Use ENet Host/Join or install GodotSteam."
+		var res := init_steam()
+		if res != "OK":
+			return res
 	_steam_singleton.call("createLobby", 2, MAX_PLAYERS) # LOBBY_TYPE_PUBLIC = 2
 	status_changed.emit("Creating Steam P2P Lobby...")
 	return "OK"
@@ -71,7 +89,9 @@ func host_steam_lobby() -> String:
 
 func join_steam_lobby(lobby_id: int) -> String:
 	if not steam_available:
-		return "GodotSteam GDExtension not found."
+		var res := init_steam()
+		if res != "OK":
+			return res
 	_steam_singleton.call("joinLobby", lobby_id)
 	status_changed.emit("Joining Steam Lobby %d..." % lobby_id)
 	return "OK"
@@ -106,6 +126,16 @@ func _on_steam_lobby_joined(lobby_id: int, _perms: int, _locked: bool, response:
 	peer.call("create_client", host_steam_id, 0)
 	multiplayer.multiplayer_peer = peer
 	status_changed.emit("STEAM CLIENT | Joined Lobby %d" % lobby_id)
+
+
+func _on_steam_join_requested(lobby_id: int, _friend_id: int) -> void:
+	if steam_available and lobby_id != 0:
+		join_steam_lobby(lobby_id)
+
+
+func open_steam_invite_overlay() -> void:
+	if steam_available and current_lobby_id != 0 and _steam_singleton.has_method("activateGameOverlayInviteDialog"):
+		_steam_singleton.call("activateGameOverlayInviteDialog", current_lobby_id)
 
 
 # --- ENet LAN / Direct-IP Transport (Works Immediately) ---
