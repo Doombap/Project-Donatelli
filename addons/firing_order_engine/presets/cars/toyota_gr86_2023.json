@@ -1,0 +1,251 @@
+{
+  "id": "toyota_gr86_2023",
+  "make": "Toyota",
+  "model": "GR86 Premium",
+  "year": 2023,
+  "class": "Sports",
+  "curb_mass_kg": 1275.0,
+  "weight_distribution_front": 0.53,
+  "wheelbase_m": 2.575,
+  "track_front_m": 1.52,
+  "track_rear_m": 1.55,
+  "cg_height_m": 0.46,
+  "top_speed_kmh": 226.0,
+  "powertrain": {
+    "configuration": "2.4L NA Boxer-4 (FA24)",
+    "displacement_l": 2.387,
+    "peak_power_hp": 228.0,
+    "peak_power_rpm": 7000.0,
+    "peak_torque_nm": 250.0,
+    "peak_torque_rpm": 3700.0,
+    "redline_rpm": 7500.0,
+    "idle_rpm": 750.0,
+    "drivetrain": "RWD",
+    "transmission_type": "6-Speed Manual",
+    "gear_ratios": [
+      3.626,
+      2.188,
+      1.541,
+      1.213,
+      1.0,
+      0.767
+    ],
+    "final_drive": 4.1,
+    "torque_curve": [
+      {
+        "rpm": 750.0,
+        "torque_nm": 137.5
+      },
+      {
+        "rpm": 2078.0,
+        "torque_nm": 201.8
+      },
+      {
+        "rpm": 3700.0,
+        "torque_nm": 250
+      },
+      {
+        "rpm": 5350.0,
+        "torque_nm": 241.1
+      },
+      {
+        "rpm": 7000.0,
+        "torque_nm": 232.1
+      },
+      {
+        "rpm": 7200.0,
+        "torque_nm": 219.1
+      },
+      {
+        "rpm": 7500.0,
+        "torque_nm": 199.6
+      }
+    ]
+  },
+  "tires": {
+    "front": "215/40R18",
+    "rear": "215/40R18",
+    "rolling_radius_m": 0.3067,
+    "peak_grip_g": 0.96
+  },
+  "aero": {
+    "drag_coeff": 0.29,
+    "frontal_area_m2": 2.06,
+    "downforce_coeff": 0.12
+  },
+  "brakes": {
+    "front_rotor_mm": 294.0,
+    "rear_rotor_mm": 290.0,
+    "max_decel_g": 1.04,
+    "brake_bias_front": 0.63
+  },
+  "suspension": {
+    "front_type": "MacPherson Strut",
+    "rear_type": "Double Wishbone",
+    "front_spring_n_mm": 36.0,
+    "rear_spring_n_mm": 39.0,
+    "front_damper_ratio": 0.42,
+    "rear_damper_ratio": 0.45,
+    "ride_height_mm": 130.0,
+    "travel_mm": 145.0
+  },
+  "engine": {
+    "name": "Toyota GR86 Premium (2023)",
+    "blurb": "Sports | 2.4L NA Boxer-4 (FA24) | 228 hp | 1275 kg | RWD",
+    "kind": "four_stroke",
+    "diesel": false,
+    "reduction_start": true,
+    "start_loud": 2.4,
+    "start_clatter": 0.0,
+    "starter_gear": 1.0,
+    "starter_decay": 0.0,
+    "fade_crank": false,
+    "sprag_start": false,
+    "case_level": 0.9,
+    "cold_turns": 0.0,
+    "start_open": 0.2,
+    "start_bypass": 0.0,
+    "bypass_rev": 0.0,
+    "bypass_hold": 2.0,
+    "bypass_close": 0.0,
+    "start_hiss": 1.0,
+    "start_fast": 450.0,
+    "start_flare": 0.25,
+    "pump_injector": false,
+    "cyl": [
+      {
+        "fire_deg": 0.0,
+        "bank": 0,
+        "header_len": 0.54,
+        "header": -1
+      },
+      {
+        "fire_deg": 180.0,
+        "bank": 0,
+        "header_len": 0.58,
+        "header": -1
+      },
+      {
+        "fire_deg": 360.0,
+        "bank": 0,
+        "header_len": 0.62,
+        "header": -1
+      },
+      {
+        "fire_deg": 540.0,
+        "bank": 0,
+        "header_len": 0.66,
+        "header": -1
+      }
+    ],
+    "litres": 2.387,
+    "bore_stroke": 1.09,
+    "compression": 12.5,
+    "rod_ratio": 1.7,
+    "idle": 750.0,
+    "redline": 7500.0,
+    "inertia": 0.12,
+    "breath": 1.05,
+    "evo": 126.0,
+    "evc": 376.0,
+    "ivo": 344.0,
+    "ivc": 592.0,
+    "walls": 1.0,
+    "friction": 1.0,
+    "burn_var": 0.035,
+    "burn_dur": 52.0,
+    "header_dia": 0.042,
+    "exhaust": [
+      {
+        "len": 1.8,
+        "dia": 0.06,
+        "loss_hz": 8200.0,
+        "gain": 0.97
+      },
+      {
+        "len": 0.42,
+        "dia": 0.145,
+        "loss_hz": 3200.0,
+        "gain": 0.93
+      },
+      {
+        "len": 0.38,
+        "dia": 0.058,
+        "loss_hz": 8500.0,
+        "gain": 0.97
+      }
+    ],
+    "cross_after": -1,
+    "cross_mix": 0.0,
+    "steep": 1.0,
+    "top_rasp": 1.0,
+    "ex_noise": 1.0,
+    "idle_hiss": 1.0,
+    "intake_hiss": 1.0,
+    "turbo_hiss": 1.0,
+    "air_hz": 11000.0,
+    "deep": 1.0,
+    "puffs": 1.0,
+    "chatter": 0.0,
+    "runner_len": 0.32,
+    "plenum": 3.0,
+    "duct_len": 0.45,
+    "blown": "none",
+    "boost_bar": 0.0,
+    "spool": 1.0,
+    "whistle": 1.0,
+    "bov": "none",
+    "plain": false,
+    "bare": 0.0,
+    "crackle": 0.22,
+    "brake_crackle": 1.0,
+    "catalyst": 0.4,
+    "ex_level": 1.0,
+    "in_level": 0.52,
+    "mech_level": 0.18,
+    "gear_whine": 0.0,
+    "dry_clutch": 0.0,
+    "block": [
+      850.0,
+      1900.0,
+      3600.0
+    ],
+    "mass": 1400.0,
+    "vmax": 220.0,
+    "gears": 6,
+    "spread": 4.2,
+    "shift_time": 0.18,
+    "grip": 0.9,
+    "squeal": 1.0,
+    "pedal_time": 0.19,
+    "gear_ratios": [],
+    "final_drive": 0.0,
+    "wheel_radius_m": 0.32,
+    "drag_coeff": 0.0,
+    "frontal_area_m2": 0.0,
+    "drivetrain": "RWD",
+    "weight_dist_front": 0.52,
+    "wheelbase_m": 2.7,
+    "cg_height_m": 0.5,
+    "max_brake_decel_g": 1.0
+  },
+  "data_sources": [
+    "Toyota USA 2023 GR86 Technical Specifications",
+    "Meenic/firing-order (MIT License) acoustic waveguide model parameters"
+  ],
+  "estimated_fields": [
+    "cg_height_m",
+    "aero.frontal_area_m2 (estimated from vehicle width/height if unpublished by OEM)",
+    "aero.downforce_coeff",
+    "tires.peak_grip_g",
+    "brakes.max_decel_g",
+    "brakes.brake_bias_front",
+    "suspension.front_spring_n_mm",
+    "suspension.rear_spring_n_mm",
+    "suspension.front_damper_ratio",
+    "suspension.rear_damper_ratio",
+    "suspension.travel_mm",
+    "powertrain.torque_curve (interpolated between OEM peak torque & peak power RPMs)",
+    "engine.* (acoustic waveguide lengths, valve timing, and muffler loss parameters tuned for realism)"
+  ]
+}

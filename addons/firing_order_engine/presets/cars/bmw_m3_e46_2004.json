@@ -1,0 +1,263 @@
+{
+  "id": "bmw_m3_e46_2004",
+  "make": "BMW",
+  "model": "M3 (E46)",
+  "year": 2004,
+  "class": "Sports",
+  "curb_mass_kg": 1549.0,
+  "weight_distribution_front": 0.5,
+  "wheelbase_m": 2.731,
+  "track_front_m": 1.508,
+  "track_rear_m": 1.525,
+  "cg_height_m": 0.46,
+  "top_speed_kmh": 250.0,
+  "powertrain": {
+    "configuration": "3.2L NA Straight-6 (S54B32)",
+    "displacement_l": 3.246,
+    "peak_power_hp": 333.0,
+    "peak_power_rpm": 7900.0,
+    "peak_torque_nm": 355.0,
+    "peak_torque_rpm": 4900.0,
+    "redline_rpm": 8000.0,
+    "idle_rpm": 850.0,
+    "drivetrain": "RWD",
+    "transmission_type": "6-Speed Manual",
+    "gear_ratios": [
+      4.23,
+      2.53,
+      1.67,
+      1.23,
+      1.0,
+      0.83
+    ],
+    "final_drive": 3.62,
+    "torque_curve": [
+      {
+        "rpm": 850.0,
+        "torque_nm": 195.3
+      },
+      {
+        "rpm": 2672.0,
+        "torque_nm": 286.6
+      },
+      {
+        "rpm": 4900.0,
+        "torque_nm": 355
+      },
+      {
+        "rpm": 6400.0,
+        "torque_nm": 327.7
+      },
+      {
+        "rpm": 7680.0,
+        "torque_nm": 304.4
+      },
+      {
+        "rpm": 7900.0,
+        "torque_nm": 300.4
+      },
+      {
+        "rpm": 8000.0,
+        "torque_nm": 258.4
+      }
+    ]
+  },
+  "tires": {
+    "front": "225/45R18",
+    "rear": "255/40R18",
+    "rolling_radius_m": 0.3223,
+    "peak_grip_g": 0.95
+  },
+  "aero": {
+    "drag_coeff": 0.32,
+    "frontal_area_m2": 2.13,
+    "downforce_coeff": 0.12
+  },
+  "brakes": {
+    "front_rotor_mm": 325.0,
+    "rear_rotor_mm": 328.0,
+    "max_decel_g": 1.03,
+    "brake_bias_front": 0.6
+  },
+  "suspension": {
+    "front_type": "MacPherson Strut",
+    "rear_type": "Multi-Link",
+    "front_spring_n_mm": 45.0,
+    "rear_spring_n_mm": 78.0,
+    "front_damper_ratio": 0.42,
+    "rear_damper_ratio": 0.45,
+    "ride_height_mm": 125.0,
+    "travel_mm": 145.0
+  },
+  "engine": {
+    "name": "BMW M3 (E46) (2004)",
+    "blurb": "Sports | 3.2L NA Straight-6 (S54B32) | 333 hp | 1549 kg | RWD",
+    "kind": "four_stroke",
+    "diesel": false,
+    "reduction_start": true,
+    "start_loud": 2.4,
+    "start_clatter": 0.0,
+    "starter_gear": 1.0,
+    "starter_decay": 0.0,
+    "fade_crank": false,
+    "sprag_start": false,
+    "case_level": 0.9,
+    "cold_turns": 0.0,
+    "start_open": 0.2,
+    "start_bypass": 0.0,
+    "bypass_rev": 0.0,
+    "bypass_hold": 2.0,
+    "bypass_close": 0.0,
+    "start_hiss": 1.0,
+    "start_fast": 450.0,
+    "start_flare": 0.25,
+    "pump_injector": false,
+    "cyl": [
+      {
+        "fire_deg": 0.0,
+        "bank": 0,
+        "header_len": 0.52,
+        "header": -1
+      },
+      {
+        "fire_deg": 120.0,
+        "bank": 0,
+        "header_len": 0.56,
+        "header": -1
+      },
+      {
+        "fire_deg": 240.0,
+        "bank": 0,
+        "header_len": 0.54,
+        "header": -1
+      },
+      {
+        "fire_deg": 360.0,
+        "bank": 0,
+        "header_len": 0.58,
+        "header": -1
+      },
+      {
+        "fire_deg": 480.0,
+        "bank": 0,
+        "header_len": 0.55,
+        "header": -1
+      },
+      {
+        "fire_deg": 600.0,
+        "bank": 0,
+        "header_len": 0.6,
+        "header": -1
+      }
+    ],
+    "litres": 3.246,
+    "bore_stroke": 1.0,
+    "compression": 11.5,
+    "rod_ratio": 1.7,
+    "idle": 850.0,
+    "redline": 8000.0,
+    "inertia": 0.16,
+    "breath": 1.15,
+    "evo": 126.0,
+    "evc": 376.0,
+    "ivo": 344.0,
+    "ivc": 592.0,
+    "walls": 1.0,
+    "friction": 1.0,
+    "burn_var": 0.035,
+    "burn_dur": 52.0,
+    "header_dia": 0.042,
+    "exhaust": [
+      {
+        "len": 1.6,
+        "dia": 0.064,
+        "loss_hz": 9500.0,
+        "gain": 0.98
+      },
+      {
+        "len": 0.42,
+        "dia": 0.145,
+        "loss_hz": 3800.0,
+        "gain": 0.94
+      },
+      {
+        "len": 0.45,
+        "dia": 0.064,
+        "loss_hz": 9500.0,
+        "gain": 0.98
+      }
+    ],
+    "cross_after": -1,
+    "cross_mix": 0.0,
+    "steep": 1.15,
+    "top_rasp": 1.0,
+    "ex_noise": 1.0,
+    "idle_hiss": 1.0,
+    "intake_hiss": 1.0,
+    "turbo_hiss": 1.0,
+    "air_hz": 11000.0,
+    "deep": 1.0,
+    "puffs": 1.0,
+    "chatter": 0.0,
+    "runner_len": 0.32,
+    "plenum": 3.0,
+    "duct_len": 0.45,
+    "blown": "none",
+    "boost_bar": 0.0,
+    "spool": 1.0,
+    "whistle": 1.0,
+    "bov": "none",
+    "plain": false,
+    "bare": 0.0,
+    "crackle": 0.35,
+    "brake_crackle": 1.0,
+    "catalyst": 0.4,
+    "ex_level": 1.0,
+    "in_level": 0.55,
+    "mech_level": 0.18,
+    "gear_whine": 0.0,
+    "dry_clutch": 0.0,
+    "block": [
+      850.0,
+      1900.0,
+      3600.0
+    ],
+    "mass": 1400.0,
+    "vmax": 220.0,
+    "gears": 6,
+    "spread": 4.2,
+    "shift_time": 0.19,
+    "grip": 0.9,
+    "squeal": 1.0,
+    "pedal_time": 0.19,
+    "gear_ratios": [],
+    "final_drive": 0.0,
+    "wheel_radius_m": 0.32,
+    "drag_coeff": 0.0,
+    "frontal_area_m2": 0.0,
+    "drivetrain": "RWD",
+    "weight_dist_front": 0.52,
+    "wheelbase_m": 2.7,
+    "cg_height_m": 0.5,
+    "max_brake_decel_g": 1.0
+  },
+  "data_sources": [
+    "BMW NA E46 M3 Technical Specifications",
+    "Meenic/firing-order (MIT License) acoustic waveguide model parameters"
+  ],
+  "estimated_fields": [
+    "cg_height_m",
+    "aero.frontal_area_m2 (estimated from vehicle width/height if unpublished by OEM)",
+    "aero.downforce_coeff",
+    "tires.peak_grip_g",
+    "brakes.max_decel_g",
+    "brakes.brake_bias_front",
+    "suspension.front_spring_n_mm",
+    "suspension.rear_spring_n_mm",
+    "suspension.front_damper_ratio",
+    "suspension.rear_damper_ratio",
+    "suspension.travel_mm",
+    "powertrain.torque_curve (interpolated between OEM peak torque & peak power RPMs)",
+    "engine.* (acoustic waveguide lengths, valve timing, and muffler loss parameters tuned for realism)"
+  ]
+}

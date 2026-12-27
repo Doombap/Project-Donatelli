@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="SurfaceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/surface_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+surface_id = "ice"
+display_name = "Ice"
+grip_multiplier = 0.22
+sliding_grip_ratio = 0.65
+slip_stiffness_multiplier = 0.3
+rolling_resistance = 0.01
+roughness_amplitude = 0.001
+roughness_frequency = 8.0
+particle_color = Color(0.9, 0.96, 1.0, 0.25)
+particle_slip_threshold = 0.2
+audio_profile = "ice"

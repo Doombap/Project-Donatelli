@@ -1,0 +1,285 @@
+{
+  "id": "ford_f250_powerstroke_2023",
+  "make": "Ford",
+  "model": "F-250 Super Duty 6.7 Power Stroke",
+  "year": 2023,
+  "class": "Truck",
+  "curb_mass_kg": 3360.0,
+  "weight_distribution_front": 0.59,
+  "wheelbase_m": 4.06,
+  "track_front_m": 1.735,
+  "track_rear_m": 1.707,
+  "cg_height_m": 0.78,
+  "top_speed_kmh": 155.0,
+  "powertrain": {
+    "configuration": "6.7L Turbo-Diesel V8 (Power Stroke)",
+    "displacement_l": 6.651,
+    "peak_power_hp": 475.0,
+    "peak_power_rpm": 2600.0,
+    "peak_torque_nm": 1424.0,
+    "peak_torque_rpm": 1600.0,
+    "redline_rpm": 3400.0,
+    "idle_rpm": 620.0,
+    "drivetrain": "AWD",
+    "transmission_type": "10-Speed TorqShift",
+    "gear_ratios": [
+      4.615,
+      2.919,
+      2.132,
+      1.773,
+      1.519,
+      1.277,
+      1.0,
+      0.851,
+      0.687,
+      0.632
+    ],
+    "final_drive": 3.31,
+    "torque_curve": [
+      {
+        "rpm": 620.0,
+        "torque_nm": 640.8
+      },
+      {
+        "rpm": 1061.0,
+        "torque_nm": 1088.6
+      },
+      {
+        "rpm": 1600.0,
+        "torque_nm": 1424
+      },
+      {
+        "rpm": 2100.0,
+        "torque_nm": 1363.0
+      },
+      {
+        "rpm": 2600.0,
+        "torque_nm": 1302.0
+      },
+      {
+        "rpm": 3264.0,
+        "torque_nm": 1150.8
+      },
+      {
+        "rpm": 3400.0,
+        "torque_nm": 1119.8
+      }
+    ]
+  },
+  "tires": {
+    "front": "275/65R20",
+    "rear": "275/65R20",
+    "rolling_radius_m": 0.4219,
+    "peak_grip_g": 0.74
+  },
+  "aero": {
+    "drag_coeff": 0.46,
+    "frontal_area_m2": 3.85,
+    "downforce_coeff": 0.0
+  },
+  "brakes": {
+    "front_rotor_mm": 363.0,
+    "rear_rotor_mm": 363.0,
+    "max_decel_g": 0.8,
+    "brake_bias_front": 0.69
+  },
+  "suspension": {
+    "front_type": "Twin-Coil Mono-Beam Live Axle",
+    "rear_type": "Leaf Spring Live Axle",
+    "front_spring_n_mm": 78.0,
+    "rear_spring_n_mm": 95.0,
+    "front_damper_ratio": 0.32,
+    "rear_damper_ratio": 0.34,
+    "ride_height_mm": 220.0,
+    "travel_mm": 220.0
+  },
+  "engine": {
+    "name": "Ford F-250 Super Duty 6.7 Power Stroke (2023)",
+    "blurb": "Truck | 6.7L Turbo-Diesel V8 (Power Stroke) | 475 hp | 3360 kg | AWD",
+    "kind": "four_stroke",
+    "diesel": true,
+    "reduction_start": false,
+    "start_loud": 2.4,
+    "start_clatter": 0.0,
+    "starter_gear": 1.0,
+    "starter_decay": 0.0,
+    "fade_crank": false,
+    "sprag_start": false,
+    "case_level": 0.9,
+    "cold_turns": 0.0,
+    "start_open": 0.2,
+    "start_bypass": 0.0,
+    "bypass_rev": 0.0,
+    "bypass_hold": 2.0,
+    "bypass_close": 0.0,
+    "start_hiss": 1.0,
+    "start_fast": 450.0,
+    "start_flare": 0.25,
+    "pump_injector": false,
+    "cyl": [
+      {
+        "fire_deg": 0.0,
+        "bank": 0,
+        "header_len": 0.46,
+        "header": -1
+      },
+      {
+        "fire_deg": 90.0,
+        "bank": 1,
+        "header_len": 0.52,
+        "header": -1
+      },
+      {
+        "fire_deg": 180.0,
+        "bank": 1,
+        "header_len": 0.48,
+        "header": -1
+      },
+      {
+        "fire_deg": 270.0,
+        "bank": 0,
+        "header_len": 0.55,
+        "header": -1
+      },
+      {
+        "fire_deg": 360.0,
+        "bank": 1,
+        "header_len": 0.5,
+        "header": -1
+      },
+      {
+        "fire_deg": 450.0,
+        "bank": 0,
+        "header_len": 0.47,
+        "header": -1
+      },
+      {
+        "fire_deg": 540.0,
+        "bank": 0,
+        "header_len": 0.56,
+        "header": -1
+      },
+      {
+        "fire_deg": 630.0,
+        "bank": 1,
+        "header_len": 0.51,
+        "header": -1
+      }
+    ],
+    "litres": 6.651,
+    "bore_stroke": 0.92,
+    "compression": 15.8,
+    "rod_ratio": 1.7,
+    "idle": 620.0,
+    "redline": 3400.0,
+    "inertia": 0.85,
+    "breath": 1.05,
+    "evo": 126.0,
+    "evc": 376.0,
+    "ivo": 344.0,
+    "ivc": 592.0,
+    "walls": 1.0,
+    "friction": 1.25,
+    "burn_var": 0.035,
+    "burn_dur": 52.0,
+    "header_dia": 0.05,
+    "exhaust": [
+      {
+        "len": 0.25,
+        "dia": 0.072,
+        "loss_hz": 2800.0,
+        "gain": 0.85
+      },
+      {
+        "len": 2.1,
+        "dia": 0.102,
+        "loss_hz": 5200.0,
+        "gain": 0.97
+      },
+      {
+        "len": 0.7,
+        "dia": 0.22,
+        "loss_hz": 2300.0,
+        "gain": 0.93
+      },
+      {
+        "len": 1.1,
+        "dia": 0.102,
+        "loss_hz": 5200.0,
+        "gain": 0.97
+      }
+    ],
+    "cross_after": -1,
+    "cross_mix": 0.0,
+    "steep": 1.0,
+    "top_rasp": 1.0,
+    "ex_noise": 1.0,
+    "idle_hiss": 1.0,
+    "intake_hiss": 1.0,
+    "turbo_hiss": 1.0,
+    "air_hz": 11000.0,
+    "deep": 1.0,
+    "puffs": 1.0,
+    "chatter": 0.0,
+    "runner_len": 0.32,
+    "plenum": 8.0,
+    "duct_len": 0.45,
+    "blown": "turbo",
+    "boost_bar": 2.1,
+    "spool": 1.35,
+    "whistle": 1.5,
+    "bov": "none",
+    "plain": false,
+    "bare": 0.0,
+    "crackle": 0.1,
+    "brake_crackle": 1.0,
+    "catalyst": 0.4,
+    "ex_level": 1.0,
+    "in_level": 0.38,
+    "mech_level": 0.52,
+    "gear_whine": 0.0,
+    "dry_clutch": 0.0,
+    "block": [
+      680.0,
+      1550.0,
+      2900.0
+    ],
+    "mass": 1400.0,
+    "vmax": 220.0,
+    "gears": 6,
+    "spread": 4.2,
+    "shift_time": 0.28,
+    "grip": 0.9,
+    "squeal": 1.0,
+    "pedal_time": 0.19,
+    "gear_ratios": [],
+    "final_drive": 0.0,
+    "wheel_radius_m": 0.32,
+    "drag_coeff": 0.0,
+    "frontal_area_m2": 0.0,
+    "drivetrain": "RWD",
+    "weight_dist_front": 0.52,
+    "wheelbase_m": 2.7,
+    "cg_height_m": 0.5,
+    "max_brake_decel_g": 1.0
+  },
+  "data_sources": [
+    "Ford USA 2023 Super Duty 6.7L Power Stroke Specifications",
+    "Meenic/firing-order (MIT License) acoustic waveguide model parameters"
+  ],
+  "estimated_fields": [
+    "cg_height_m",
+    "aero.frontal_area_m2 (estimated from vehicle width/height if unpublished by OEM)",
+    "aero.downforce_coeff",
+    "tires.peak_grip_g",
+    "brakes.max_decel_g",
+    "brakes.brake_bias_front",
+    "suspension.front_spring_n_mm",
+    "suspension.rear_spring_n_mm",
+    "suspension.front_damper_ratio",
+    "suspension.rear_damper_ratio",
+    "suspension.travel_mm",
+    "powertrain.torque_curve (interpolated between OEM peak torque & peak power RPMs)",
+    "engine.* (acoustic waveguide lengths, valve timing, and muffler loss parameters tuned for realism)"
+  ]
+}

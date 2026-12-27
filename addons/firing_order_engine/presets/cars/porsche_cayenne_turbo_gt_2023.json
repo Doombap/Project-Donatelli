@@ -1,0 +1,283 @@
+{
+  "id": "porsche_cayenne_turbo_gt_2023",
+  "make": "Porsche",
+  "model": "Cayenne Turbo GT",
+  "year": 2023,
+  "class": "SUV",
+  "curb_mass_kg": 2220.0,
+  "weight_distribution_front": 0.55,
+  "wheelbase_m": 2.895,
+  "track_front_m": 1.69,
+  "track_rear_m": 1.674,
+  "cg_height_m": 0.68,
+  "top_speed_kmh": 300.0,
+  "powertrain": {
+    "configuration": "4.0L Twin-Turbo V8",
+    "displacement_l": 3.996,
+    "peak_power_hp": 631.0,
+    "peak_power_rpm": 6000.0,
+    "peak_torque_nm": 850.0,
+    "peak_torque_rpm": 2300.0,
+    "redline_rpm": 6800.0,
+    "idle_rpm": 720.0,
+    "drivetrain": "AWD",
+    "transmission_type": "8-Speed Tiptronic S",
+    "gear_ratios": [
+      4.714,
+      3.143,
+      2.106,
+      1.667,
+      1.285,
+      1.0,
+      0.839,
+      0.667
+    ],
+    "final_drive": 3.204,
+    "torque_curve": [
+      {
+        "rpm": 720.0,
+        "torque_nm": 382.5
+      },
+      {
+        "rpm": 1431.0,
+        "torque_nm": 649.8
+      },
+      {
+        "rpm": 2300.0,
+        "torque_nm": 850
+      },
+      {
+        "rpm": 4150.0,
+        "torque_nm": 799.8
+      },
+      {
+        "rpm": 6000.0,
+        "torque_nm": 749.5
+      },
+      {
+        "rpm": 6528.0,
+        "torque_nm": 680.3
+      },
+      {
+        "rpm": 6800.0,
+        "torque_nm": 644.6
+      }
+    ]
+  },
+  "tires": {
+    "front": "285/35R22",
+    "rear": "315/30R22",
+    "rolling_radius_m": 0.3646,
+    "peak_grip_g": 1.02
+  },
+  "aero": {
+    "drag_coeff": 0.35,
+    "frontal_area_m2": 2.8,
+    "downforce_coeff": 0.0
+  },
+  "brakes": {
+    "front_rotor_mm": 440.0,
+    "rear_rotor_mm": 410.0,
+    "max_decel_g": 1.1,
+    "brake_bias_front": 0.65
+  },
+  "suspension": {
+    "front_type": "Multi-Link Air Suspension",
+    "rear_type": "Multi-Link Air Suspension",
+    "front_spring_n_mm": 70.0,
+    "rear_spring_n_mm": 82.0,
+    "front_damper_ratio": 0.32,
+    "rear_damper_ratio": 0.34,
+    "ride_height_mm": 173.0,
+    "travel_mm": 220.0
+  },
+  "engine": {
+    "name": "Porsche Cayenne Turbo GT (2023)",
+    "blurb": "SUV | 4.0L Twin-Turbo V8 | 631 hp | 2220 kg | AWD",
+    "kind": "four_stroke",
+    "diesel": false,
+    "reduction_start": true,
+    "start_loud": 2.4,
+    "start_clatter": 0.0,
+    "starter_gear": 1.0,
+    "starter_decay": 0.0,
+    "fade_crank": false,
+    "sprag_start": false,
+    "case_level": 0.9,
+    "cold_turns": 0.0,
+    "start_open": 0.2,
+    "start_bypass": 0.4,
+    "bypass_rev": 0.0,
+    "bypass_hold": 2.0,
+    "bypass_close": 0.0,
+    "start_hiss": 1.0,
+    "start_fast": 450.0,
+    "start_flare": 1.1,
+    "pump_injector": false,
+    "cyl": [
+      {
+        "fire_deg": 0.0,
+        "bank": 0,
+        "header_len": 0.46,
+        "header": -1
+      },
+      {
+        "fire_deg": 90.0,
+        "bank": 1,
+        "header_len": 0.52,
+        "header": -1
+      },
+      {
+        "fire_deg": 180.0,
+        "bank": 1,
+        "header_len": 0.48,
+        "header": -1
+      },
+      {
+        "fire_deg": 270.0,
+        "bank": 0,
+        "header_len": 0.56,
+        "header": -1
+      },
+      {
+        "fire_deg": 360.0,
+        "bank": 1,
+        "header_len": 0.5,
+        "header": -1
+      },
+      {
+        "fire_deg": 450.0,
+        "bank": 0,
+        "header_len": 0.47,
+        "header": -1
+      },
+      {
+        "fire_deg": 540.0,
+        "bank": 0,
+        "header_len": 0.58,
+        "header": -1
+      },
+      {
+        "fire_deg": 630.0,
+        "bank": 1,
+        "header_len": 0.51,
+        "header": -1
+      }
+    ],
+    "litres": 3.996,
+    "bore_stroke": 1.0,
+    "compression": 9.8,
+    "rod_ratio": 1.7,
+    "idle": 720.0,
+    "redline": 6800.0,
+    "inertia": 0.28,
+    "breath": 1.05,
+    "evo": 126.0,
+    "evc": 376.0,
+    "ivo": 344.0,
+    "ivc": 592.0,
+    "walls": 1.0,
+    "friction": 1.0,
+    "burn_var": 0.035,
+    "burn_dur": 52.0,
+    "header_dia": 0.045,
+    "exhaust": [
+      {
+        "len": 0.2,
+        "dia": 0.058,
+        "loss_hz": 3800.0,
+        "gain": 0.86
+      },
+      {
+        "len": 1.15,
+        "dia": 0.07,
+        "loss_hz": 8000.0,
+        "gain": 0.97
+      },
+      {
+        "len": 0.42,
+        "dia": 0.145,
+        "loss_hz": 3200.0,
+        "gain": 0.93
+      },
+      {
+        "len": 0.55,
+        "dia": 0.068,
+        "loss_hz": 8500.0,
+        "gain": 0.97
+      }
+    ],
+    "cross_after": 1,
+    "cross_mix": 0.45,
+    "steep": 1.0,
+    "top_rasp": 1.0,
+    "ex_noise": 1.0,
+    "idle_hiss": 1.0,
+    "intake_hiss": 1.0,
+    "turbo_hiss": 1.0,
+    "air_hz": 11000.0,
+    "deep": 1.0,
+    "puffs": 1.0,
+    "chatter": 0.0,
+    "runner_len": 0.32,
+    "plenum": 3.0,
+    "duct_len": 0.45,
+    "blown": "turbo",
+    "boost_bar": 1.5,
+    "spool": 0.92,
+    "whistle": 1.0,
+    "bov": "blow_off",
+    "plain": false,
+    "bare": 0.0,
+    "crackle": 0.45,
+    "brake_crackle": 1.0,
+    "catalyst": 0.4,
+    "ex_level": 1.0,
+    "in_level": 0.38,
+    "mech_level": 0.18,
+    "gear_whine": 0.0,
+    "dry_clutch": 0.0,
+    "block": [
+      850.0,
+      1900.0,
+      3600.0
+    ],
+    "mass": 1400.0,
+    "vmax": 220.0,
+    "gears": 6,
+    "spread": 4.2,
+    "shift_time": 0.1,
+    "grip": 0.9,
+    "squeal": 1.0,
+    "pedal_time": 0.19,
+    "gear_ratios": [],
+    "final_drive": 0.0,
+    "wheel_radius_m": 0.32,
+    "drag_coeff": 0.0,
+    "frontal_area_m2": 0.0,
+    "drivetrain": "RWD",
+    "weight_dist_front": 0.52,
+    "wheelbase_m": 2.7,
+    "cg_height_m": 0.5,
+    "max_brake_decel_g": 1.0
+  },
+  "data_sources": [
+    "Porsche AG Cayenne Turbo GT Technical Data",
+    "Meenic/firing-order (MIT License) acoustic waveguide model parameters"
+  ],
+  "estimated_fields": [
+    "cg_height_m",
+    "aero.frontal_area_m2 (estimated from vehicle width/height if unpublished by OEM)",
+    "aero.downforce_coeff",
+    "tires.peak_grip_g",
+    "brakes.max_decel_g",
+    "brakes.brake_bias_front",
+    "suspension.front_spring_n_mm",
+    "suspension.rear_spring_n_mm",
+    "suspension.front_damper_ratio",
+    "suspension.rear_damper_ratio",
+    "suspension.travel_mm",
+    "powertrain.torque_curve (interpolated between OEM peak torque & peak power RPMs)",
+    "engine.* (acoustic waveguide lengths, valve timing, and muffler loss parameters tuned for realism)"
+  ]
+}

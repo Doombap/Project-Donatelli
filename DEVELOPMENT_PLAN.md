@@ -226,9 +226,9 @@ car/
 ```
 
 ### v1 Definition of Done
-- [ ] **Phase 0:** All v1 assets sourced, license-verified, and logged in `ASSET_MANIFEST.md`.
-- [ ] **Phase 1:** FWD, RWD, and AWD cars drive believably on Jolt Physics (120 Hz) across all CSG surface types.
-- [ ] **Phase 2:** Strong sense of speed without motion blur; gamepad (with haptics) and keyboard both feel great.
-- [ ] **Phase 3:** Smooth on-foot ↔ in-car transition with dynamic 9-and-3 steering-wheel Arm IK.
-- [ ] **Phase 4:** Nano Banana modern motorsport gauges live on both the 3D dashboard and toggleable 2D HUD.
-- [ ] **Phase 5:** 2–8 friends can join via GodotSteam and drive together smoothly in the test world.
+- [x] **Phase 0:** All v1 assets sourced, license-verified, and logged in `ASSET_MANIFEST.md`.
+- [x] **Phase 1:** FWD, RWD, and AWD cars drive believably on Jolt Physics (120 Hz) across all CSG surface types.
+- [x] **Phase 2:** Strong sense of speed without motion blur; gamepad (with haptics) and keyboard both feel great.
+- [x] **Phase 3:** Smooth on-foot ↔ in-car transition with dynamic 9-and-3 steering-wheel Arm IK.
+- [x] **Phase 4:** Nano Banana modern motorsport gauges live on both the 3D dashboard and toggleable 2D HUD.
+- [x] **Phase 5:** 2–8 friends can join via GodotSteam and drive together smoothly in the test world.

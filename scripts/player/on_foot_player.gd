@@ -1,0 +1,182 @@
+class_name OnFootPlayer
+extends CharacterBody3D
+
+## Phase 3 First-Person On-Foot Controller + Vehicle Enter/Exit State Machine.
+## Press [F] near a car to enter; press [F] inside a car to exit safely with door clearance raycast.
+
+signal entered_vehicle(vehicle: VehicleController)
+signal exited_vehicle(vehicle: VehicleController)
+signal interact_prompt_changed(prompt_text: String)
+
+const WALK_SPEED := 4.8
+const SPRINT_SPEED := 7.6
+const JUMP_VELOCITY := 4.6
+const GRAVITY := 12.0
+const INTERACT_RANGE := 4.0
+
+var camera: Camera3D
+var head_pivot: Node3D
+var interact_ray: RayCast3D
+var current_vehicle: VehicleController = null
+var active_on_foot: bool = true
+
+var _yaw: float = 0.0
+var _pitch: float = 0.0
+var _nearby_vehicle: VehicleController = null
+
+
+func _ready() -> void:
+	collision_layer = 4 # player_on_foot
+	collision_mask = 1 | 2 # world_static + vehicle_chassis
+
+	var col := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.34
+	cap.height = 1.75
+	col.shape = cap
+	col.position = Vector3(0.0, 0.875, 0.0)
+	add_child(col)
+
+	head_pivot = Node3D.new()
+	head_pivot.name = "HeadPivot"
+	head_pivot.position = Vector3(0.0, 1.62, 0.0)
+	add_child(head_pivot)
+
+	camera = Camera3D.new()
+	camera.name = "OnFootCamera"
+	camera.fov = 72.0
+	camera.current = true
+	head_pivot.add_child(camera)
+
+	interact_ray = RayCast3D.new()
+	interact_ray.name = "InteractRay"
+	interact_ray.target_position = Vector3(0.0, 0.0, -INTERACT_RANGE)
+	interact_ray.collision_mask = 2 # vehicle_chassis
+	camera.add_child(interact_ray)
+
+	if DisplayServer.get_name() != "headless":
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED and active_on_foot:
+		_yaw -= event.relative.x * 0.0025
+		_pitch = clampf(_pitch - event.relative.y * 0.0022, -1.35, 1.35)
+		rotation.y = _yaw
+		head_pivot.rotation.x = _pitch
+
+	if event.is_action_pressed("interact"):
+		if current_vehicle != null:
+			exit_current_vehicle()
+		elif _nearby_vehicle != null:
+			enter_vehicle(_nearby_vehicle)
+
+
+func _physics_process(dt: float) -> void:
+	if not active_on_foot:
+		return
+
+	if not is_on_floor():
+		velocity.y -= GRAVITY * dt
+	elif Input.is_action_just_pressed("jump"):
+		velocity.y = JUMP_VELOCITY
+
+	var move_x := Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
+	var move_z := Input.get_action_strength("brake") - Input.get_action_strength("throttle")
+	var wish_dir := (global_transform.basis * Vector3(move_x, 0.0, move_z))
+	wish_dir.y = 0.0
+	if wish_dir.length_squared() > 0.001:
+		wish_dir = wish_dir.normalized()
+
+	var spd := SPRINT_SPEED if Input.is_action_pressed("sprint") else WALK_SPEED
+	velocity.x = lerpf(velocity.x, wish_dir.x * spd, clampf(dt * 12.0, 0.0, 1.0))
+	velocity.z = lerpf(velocity.z, wish_dir.z * spd, clampf(dt * 12.0, 0.0, 1.0))
+	move_and_slide()
+
+	_update_vehicle_interact_detection()
+
+
+func _update_vehicle_interact_detection() -> void:
+	var found: VehicleController = null
+	interact_ray.force_raycast_update()
+	if interact_ray.is_colliding():
+		var col := interact_ray.get_collider()
+		if col is VehicleController:
+			found = col
+
+	# Fallback proximity check within 3.2m so entering from the side feels effortless
+	if found == null:
+		var best_dist := 3.2
+		for v in get_tree().get_nodes_in_group("vehicles"):
+			if v is VehicleController:
+				var d := global_position.distance_to(v.global_position)
+				if d < best_dist:
+					best_dist = d
+					found = v
+
+	if found != _nearby_vehicle:
+		_nearby_vehicle = found
+		if _nearby_vehicle:
+			interact_prompt_changed.emit("[F] Enter %s (%s)" % [_nearby_vehicle.config.display_name, _nearby_vehicle.config.drivetrain_layout])
+		else:
+			interact_prompt_changed.emit("")
+
+
+func enter_vehicle(vehicle: VehicleController) -> void:
+	if vehicle == null or vehicle.is_remote:
+		return
+	current_vehicle = vehicle
+	active_on_foot = false
+	visible = false
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_collision_layer_value(3, false)
+	camera.current = false
+
+	vehicle.set_controlled(true)
+	interact_prompt_changed.emit("")
+	entered_vehicle.emit(vehicle)
+
+
+func exit_current_vehicle() -> void:
+	if current_vehicle == null:
+		return
+	var vehicle := current_vehicle
+	vehicle.set_controlled(false)
+	current_vehicle = null
+
+	# Raycast driver door (-X) for clearance, falling back to passenger door (+X) or roof (+Y)
+	var exit_pos := _find_safe_exit_position(vehicle)
+	global_position = exit_pos
+	_yaw = vehicle.global_rotation.y
+	rotation.y = _yaw
+	_pitch = 0.0
+	head_pivot.rotation.x = 0.0
+	velocity = Vector3.ZERO
+
+	active_on_foot = true
+	visible = true
+	set_collision_layer_value(3, true)
+	camera.current = true
+	exited_vehicle.emit(vehicle)
+
+
+func _find_safe_exit_position(vehicle: VehicleController) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var half_w := vehicle.config.width_m * 0.5 + 0.85
+	var center := vehicle.global_position + Vector3(0.0, 0.9, 0.0)
+
+	var candidates := [
+		vehicle.to_global(Vector3(-half_w, 0.25, 0.0)), # Driver door (LHD left)
+		vehicle.to_global(Vector3(half_w, 0.25, 0.0)),  # Passenger door fallback
+		vehicle.to_global(Vector3(0.0, vehicle.config.height_m + 0.5, 0.0)), # Roof fallback
+	]
+
+	for i in range(2):
+		var target: Vector3 = candidates[i]
+		var query := PhysicsRayQueryParameters3D.create(center, target + Vector3(0.0, 0.65, 0.0), 1)
+		query.exclude = [vehicle.get_rid(), get_rid()]
+		var hit := space.intersect_ray(query)
+		if hit.is_empty():
+			return target
+
+	return candidates[2]

@@ -1,0 +1,187 @@
+class_name VehicleCameraRig
+extends Node3D
+
+## Phase 2 Speed Sensation Camera Rig (no motion blur):
+## - Dynamic non-linear FOV (65 deg -> 80 deg + acceleration kick)
+## - Spring-damper G-force head movement
+## - 5 Camera Modes ([C] / Xbox View / D-Pad Up / R3):
+##   1. COCKPIT (First-Person Interior)
+##   2. CHASE_NEAR (Exterior Close Follow)
+##   3. CHASE_FAR (Exterior Wide Follow)
+##   4. HOOD (Bonnet View)
+##   5. EXTERIOR_ORBIT (360° Free Orbit with Mouse or Xbox Right Stick)
+
+enum CamMode { FIRST_PERSON, CHASE_NEAR, CHASE_FAR, HOOD, EXTERIOR_ORBIT }
+
+const MODE_NAMES := ["COCKPIT", "CHASE NEAR", "CHASE FAR", "HOOD", "360 ORBIT"]
+
+var mode: CamMode = CamMode.FIRST_PERSON
+var camera: Camera3D
+
+var _vehicle: VehicleController
+var _config: VehicleConfig
+var _active: bool = false
+
+# Spring-damper head offset state
+var _head_offset: Vector3 = Vector3.ZERO
+var _head_vel: Vector3 = Vector3.ZERO
+var _head_roll: float = 0.0
+var _vib_phase: float = 0.0
+var _look_yaw: float = 0.0
+var _look_pitch: float = 0.0
+var _orbit_yaw: float = 0.55
+var _orbit_pitch: float = 0.24
+
+const BASE_FOV := 65.0
+const MAX_FOV := 80.5
+
+
+func setup(vehicle: VehicleController, cfg: VehicleConfig) -> void:
+	_vehicle = vehicle
+	_config = cfg
+
+	camera = Camera3D.new()
+	camera.name = "VehicleCamera"
+	camera.fov = BASE_FOV
+	camera.near = 0.06
+	camera.far = 2200.0
+	add_child(camera)
+	_update_cull_mask()
+	set_active(false)
+
+
+func set_active(active: bool) -> void:
+	_active = active
+	if camera:
+		camera.current = active
+		_update_cull_mask()
+
+
+func cycle_mode() -> void:
+	mode = ((mode + 1) % 5) as CamMode
+	_look_yaw = 0.0
+	_look_pitch = 0.0
+	_update_cull_mask()
+
+
+func _update_cull_mask() -> void:
+	if camera == null:
+		return
+	# Exclude Visual Layer 2 (tire smoke) in interior cockpit camera so smoke never clips inside the cabin
+	if mode == CamMode.FIRST_PERSON:
+		camera.cull_mask = 0xFFFFF & ~(1 << 1)
+	else:
+		camera.cull_mask = 0xFFFFF
+
+
+func get_mode_name() -> String:
+	return MODE_NAMES[clampi(int(mode), 0, MODE_NAMES.size() - 1)]
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _active:
+		return
+	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+		if mode == CamMode.EXTERIOR_ORBIT:
+			_orbit_yaw -= event.relative.x * 0.004
+			_orbit_pitch = clampf(_orbit_pitch + event.relative.y * 0.003, 0.06, 1.15)
+		else:
+			_look_yaw = clampf(_look_yaw - event.relative.x * 0.0025, -1.35, 1.35)
+			_look_pitch = clampf(_look_pitch - event.relative.y * 0.0020, -0.45, 0.55)
+
+
+func _process(dt: float) -> void:
+	if not _active or not _vehicle or not camera:
+		return
+
+	# Gamepad Right Stick look / orbit support
+	var pads := Input.get_connected_joypads()
+	if not pads.is_empty():
+		var rx := Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_X)
+		var ry := Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_Y)
+		if absf(rx) > 0.16 or absf(ry) > 0.16:
+			if mode == CamMode.EXTERIOR_ORBIT:
+				_orbit_yaw -= rx * dt * 2.4
+				_orbit_pitch = clampf(_orbit_pitch + ry * dt * 1.6, 0.06, 1.15)
+			else:
+				_look_yaw = clampf(_look_yaw - rx * dt * 2.2, -1.45, 1.45)
+				_look_pitch = clampf(_look_pitch - ry * dt * 1.4, -0.40, 0.45)
+
+	var speed_mps := _vehicle.linear_velocity.length()
+	var speed_kmh := speed_mps * 3.6
+	var g_long := clampf(_vehicle.local_accel.z / 9.81, -2.5, 2.5)
+	var g_lat := clampf(_vehicle.local_accel.x / 9.81, -2.5, 2.5)
+
+	# 1. Dynamic non-linear FOV (65 deg at rest -> ~80 deg at 240 km/h + subtle accel kick)
+	var speed_t := clampf(speed_kmh / 240.0, 0.0, 1.0)
+	var non_linear_t := pow(speed_t, 1.35)
+	var accel_kick := clampf(-g_long * 2.0, -1.5, 3.2)
+	var target_fov := clampf(lerpf(BASE_FOV, MAX_FOV, non_linear_t) + accel_kick, 62.0, 86.0)
+	camera.fov = lerpf(camera.fov, target_fov, clampf(dt * 6.5, 0.0, 1.0))
+
+	# 2. Spring-damper head physics (G-force displacement)
+	var target_offset := Vector3(
+		clampf(-g_lat * 0.04, -0.08, 0.08),
+		clampf(-absf(g_long) * 0.01, -0.03, 0.02),
+		clampf(-g_long * 0.05, -0.09, 0.09)
+	)
+	var spring_acc := (target_offset - _head_offset) * 65.0 - _head_vel * 12.0
+	_head_vel += spring_acc * dt
+	_head_offset += _head_vel * dt
+
+	# 3. Subtle surface micro-vibration (silky on dry asphalt; tactile on kerb/dirt/gravel)
+	var max_rough := 0.0
+	var max_susp_vel := 0.0
+	for w in _vehicle.wheels:
+		if w.is_grounded:
+			if w.current_surface.surface_id != "dry_asphalt":
+				max_rough = maxf(max_rough, w.current_surface.roughness_amplitude)
+			max_susp_vel = maxf(max_susp_vel, absf(w.compression_vel))
+
+	_vib_phase += dt * (18.0 + speed_kmh * 0.25)
+	var vib_amp := clampf((max_rough * 0.20 + maxf(max_susp_vel - 0.5, 0.0) * 0.001) * clampf(speed_kmh / 45.0, 0.0, 1.2), 0.0, 0.005)
+	var vib := Vector3(
+		sin(_vib_phase * 1.37) * vib_amp * 0.5,
+		cos(_vib_phase * 2.13) * vib_amp,
+		0.0
+	)
+
+	# Auto-center cockpit glance slowly when driving
+	if mode != CamMode.EXTERIOR_ORBIT and speed_kmh > 12.0:
+		_look_yaw = lerpf(_look_yaw, 0.0, clampf(dt * 1.6, 0.0, 1.0))
+		_look_pitch = lerpf(_look_pitch, 0.0, clampf(dt * 1.6, 0.0, 1.0))
+
+	var target_roll := clampf(-g_lat * 0.022, -0.045, 0.045)
+	_head_roll = lerpf(_head_roll, target_roll, clampf(dt * 7.5, 0.0, 1.0))
+
+	match mode:
+		CamMode.FIRST_PERSON:
+			camera.position = _config.driver_seat_offset + _head_offset * 0.45 + vib
+			camera.rotation = Vector3(_look_pitch - 0.05, _look_yaw, _head_roll)
+		CamMode.CHASE_NEAR:
+			_apply_chase_cam(dt, 1.22, 1.32, speed_kmh)
+		CamMode.CHASE_FAR:
+			_apply_chase_cam(dt, 1.72, 1.78, speed_kmh)
+		CamMode.HOOD:
+			var hood_pos := Vector3(0.0, _config.height_m * 0.86 - 0.12, -_config.length_m * 0.14)
+			camera.position = hood_pos + _head_offset * 0.35 + vib * 0.6
+			camera.rotation = Vector3(-0.05, _look_yaw * 0.5, _head_roll * 0.5)
+		CamMode.EXTERIOR_ORBIT:
+			var dist := _config.length_m * 1.45
+			var target_center := Vector3(0.0, _config.height_m * 0.52, 0.0)
+			var cam_local := target_center + Vector3(
+				sin(_orbit_yaw) * cos(_orbit_pitch) * dist,
+				sin(_orbit_pitch) * dist,
+				cos(_orbit_yaw) * cos(_orbit_pitch) * dist
+			)
+			camera.position = camera.position.lerp(cam_local, clampf(dt * 12.0, 0.0, 1.0))
+			camera.look_at(_vehicle.to_global(target_center), Vector3.UP)
+
+
+func _apply_chase_cam(dt: float, dist_mult: float, height_mult: float, speed_kmh: float) -> void:
+	var back_dist := _config.length_m * dist_mult + clampf(speed_kmh / 200.0, 0.0, 0.75)
+	var cam_height := _config.height_m * height_mult
+	var rotated_back := Vector3(sin(_look_yaw) * back_dist, cam_height, cos(_look_yaw) * back_dist)
+	var local_target := rotated_back + Vector3(-_vehicle.input_steer * 0.40, 0.0, 0.0)
+	camera.position = camera.position.lerp(local_target, clampf(dt * 9.0, 0.0, 1.0))
+	camera.look_at(_vehicle.to_global(Vector3(0.0, _config.height_m * 0.52, -2.0)), Vector3.UP)

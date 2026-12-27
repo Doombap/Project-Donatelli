@@ -22,9 +22,9 @@ All v1 assets are tracked here with their exact source, author, license, and dis
 
 | Asset ID | Category | Target Path | Status | Recommended Source / Action |
 | :--- | :--- | :--- | :--- | :--- |
-| `tex_proto_set` | Textures | `assets/textures/` | Waiting on user | Drop your prototype textures here (+ optional 512px CC0 asphalt/dirt/gravel from [AmbientCG](https://ambientcg.com/)) |
-| `sfx_engine_01` | Audio | `assets/audio/` | Optional / Phase 2 | Export lightweight `.ogg` loops (< 200 KB) from [engine-sound-lab](https://github.com/geoffmyers/engine-sound-lab) or CC0 loops from [Freesound](https://freesound.org/) |
-| `sfx_tires_wind` | Audio | `assets/audio/` | Optional / Phase 2 | Download CC0 tire squeal, wind rush, gravel roll, and gear clunk (`.ogg`, < 200 KB each) from [Freesound](https://freesound.org/) |
+| `tex_proto_set` | Textures | `assets/textures/kenney_prototypeTextures/` | Ready (CC0) | Kenney Prototype Textures (`Dark`, `Light`, `Green`, `Orange`, `Purple`, `Red`) |
+| `ui_processed` | UI Sprites | `assets/ui/processed/` | Ready (Project Owned) | Alpha-masked 512px dials, needle, and 5 warning icons extracted from Nano Banana sheets |
+| `sfx_procedural` | Audio | `scripts/audio/vehicle_audio_controller.gd` | Ready (Procedural) | Real-time procedural engine harmonics, wind rush, tire slip/gravel, and cabin SFX via `AudioStreamGenerator` |
 
 ---
 

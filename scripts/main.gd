@@ -1,0 +1,126 @@
+class_name MainGame
+extends Node3D
+
+## Root orchestrator for Project Donatelli:
+## - Loads the CSG Test World
+## - Spawns all 3 v1 test vehicles in the paddock (Civic EK9 FWD, GR Supra RWD, Impreza 22B AWD)
+## - Spawns the OnFootPlayer with seamless Enter/Exit vehicle transitions
+## - Connects live telemetry to the 2D HUD and 3D dashboards
+## - Spawns & syncs remote player vehicles via NetworkManager (GodotSteam / ENet)
+
+var test_world: Node3D
+var player: OnFootPlayer
+var hud: HudOverlay
+var mp_menu: MultiplayerMenu
+
+var local_vehicles: Dictionary = {} ## preset_key -> VehicleController
+var remote_vehicles: Dictionary = {} ## peer_id -> VehicleController
+var _next_vehicle_id: int = 1
+
+
+func _ready() -> void:
+	# 1. Load CSG Test World
+	var world_scene := load("res://scenes/test_world/test_world.tscn") as PackedScene
+	if world_scene:
+		test_world = world_scene.instantiate()
+		add_child(test_world)
+
+	# 2. Spawn all 3 real-world v1 test cars side-by-side in the paddock
+	_spawn_paddock_vehicle("civic", Vector3(-6.0, 0.55, 0.0))
+	_spawn_paddock_vehicle("supra", Vector3(0.0, 0.55, 0.0))
+	_spawn_paddock_vehicle("impreza", Vector3(6.0, 0.55, 0.0))
+
+	# 3. Spawn OnFootPlayer in front of the paddock cars
+	player = OnFootPlayer.new()
+	player.name = "OnFootPlayer"
+	player.position = Vector3(0.0, 0.1, 6.0)
+	add_child(player)
+
+	# 4. Build 2D HUD & Multiplayer Menu
+	hud = HudOverlay.new()
+	hud.name = "HudOverlay"
+	add_child(hud)
+
+	mp_menu = MultiplayerMenu.new()
+	mp_menu.name = "MultiplayerMenu"
+	add_child(mp_menu)
+
+	# Wire signals
+	player.interact_prompt_changed.connect(hud.set_interact_prompt)
+	player.entered_vehicle.connect(_on_player_entered_vehicle)
+	player.exited_vehicle.connect(_on_player_exited_vehicle)
+	mp_menu.car_selected.connect(_on_menu_car_selected)
+
+	NetworkManager.status_changed.connect(hud.set_network_status)
+	NetworkManager.peer_joined_game.connect(_on_remote_peer_joined)
+	NetworkManager.peer_left_game.connect(_on_remote_peer_left)
+	NetworkManager.vehicle_state_received.connect(_on_remote_vehicle_state)
+
+
+func _spawn_paddock_vehicle(preset_key: String, spawn_pos: Vector3) -> VehicleController:
+	var car := VehicleController.new()
+	car.name = "Vehicle_" + preset_key
+	car.vehicle_preset = preset_key
+	car.vehicle_id = _next_vehicle_id
+	_next_vehicle_id += 1
+	car.position = spawn_pos
+	car.add_to_group("vehicles")
+	add_child(car)
+	local_vehicles[preset_key] = car
+	return car
+
+
+func _on_player_entered_vehicle(vehicle: VehicleController) -> void:
+	hud.set_in_vehicle(true)
+	if not vehicle.telemetry_updated.is_connected(hud.update_vehicle_telemetry):
+		vehicle.telemetry_updated.connect(hud.update_vehicle_telemetry)
+
+
+func _on_player_exited_vehicle(vehicle: VehicleController) -> void:
+	hud.set_in_vehicle(false)
+	if vehicle.telemetry_updated.is_connected(hud.update_vehicle_telemetry):
+		vehicle.telemetry_updated.disconnect(hud.update_vehicle_telemetry)
+
+
+func _on_menu_car_selected(preset_key: String) -> void:
+	if not local_vehicles.has(preset_key):
+		return
+	var target: VehicleController = local_vehicles[preset_key]
+	if player.current_vehicle == target:
+		return
+	if player.current_vehicle != null:
+		player.exit_current_vehicle()
+	player.enter_vehicle(target)
+
+
+# --- Phase 5 Remote Peer Vehicle Spawning & Sync ---
+
+func _on_remote_peer_joined(peer_id: int, info: Dictionary) -> void:
+	if remote_vehicles.has(peer_id):
+		return
+	var preset: String = str(info.get("car_preset", "civic"))
+	var car := VehicleController.new()
+	car.name = "RemoteVehicle_%d" % peer_id
+	car.vehicle_preset = preset
+	car.is_remote = true
+	car.owner_peer_id = peer_id
+	car.position = Vector3(12.0 + float(remote_vehicles.size()) * 4.0, 0.55, 0.0)
+	add_child(car)
+	car.set_controlled(false)
+	remote_vehicles[peer_id] = car
+
+
+func _on_remote_peer_left(peer_id: int) -> void:
+	if remote_vehicles.has(peer_id):
+		var car: VehicleController = remote_vehicles[peer_id]
+		if is_instance_valid(car):
+			car.queue_free()
+		remote_vehicles.erase(peer_id)
+
+
+func _on_remote_vehicle_state(peer_id: int, _vehicle_id: int, state: Dictionary) -> void:
+	if not remote_vehicles.has(peer_id):
+		_on_remote_peer_joined(peer_id, NetworkManager.peers.get(peer_id, {"car_preset": "civic"}))
+	var car: VehicleController = remote_vehicles[peer_id]
+	if is_instance_valid(car):
+		car.push_network_state(state)

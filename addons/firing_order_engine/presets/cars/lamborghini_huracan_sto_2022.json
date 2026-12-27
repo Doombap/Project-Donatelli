@@ -1,0 +1,288 @@
+{
+  "id": "lamborghini_huracan_sto_2022",
+  "make": "Lamborghini",
+  "model": "Huracan STO",
+  "year": 2022,
+  "class": "Supercar",
+  "curb_mass_kg": 1470.0,
+  "weight_distribution_front": 0.41,
+  "wheelbase_m": 2.62,
+  "track_front_m": 1.678,
+  "track_rear_m": 1.63,
+  "cg_height_m": 0.43,
+  "top_speed_kmh": 310.0,
+  "powertrain": {
+    "configuration": "5.2L NA V10",
+    "displacement_l": 5.204,
+    "peak_power_hp": 631.0,
+    "peak_power_rpm": 8000.0,
+    "peak_torque_nm": 565.0,
+    "peak_torque_rpm": 6500.0,
+    "redline_rpm": 8500.0,
+    "idle_rpm": 900.0,
+    "drivetrain": "RWD",
+    "transmission_type": "7-Speed LDF DCT",
+    "gear_ratios": [
+      3.133,
+      2.588,
+      1.96,
+      1.481,
+      1.207,
+      0.969,
+      0.844
+    ],
+    "final_drive": 4.47,
+    "torque_curve": [
+      {
+        "rpm": 900.0,
+        "torque_nm": 310.8
+      },
+      {
+        "rpm": 3420.0,
+        "torque_nm": 456.1
+      },
+      {
+        "rpm": 6500.0,
+        "torque_nm": 565
+      },
+      {
+        "rpm": 7250.0,
+        "torque_nm": 563.6
+      },
+      {
+        "rpm": 8000.0,
+        "torque_nm": 562.1
+      },
+      {
+        "rpm": 8160.0,
+        "torque_nm": 537.0
+      },
+      {
+        "rpm": 8500.0,
+        "torque_nm": 483.4
+      }
+    ]
+  },
+  "tires": {
+    "front": "245/30R20",
+    "rear": "305/30R20",
+    "rolling_radius_m": 0.3369,
+    "peak_grip_g": 1.18
+  },
+  "aero": {
+    "drag_coeff": 0.39,
+    "frontal_area_m2": 2.02,
+    "downforce_coeff": 0.35
+  },
+  "brakes": {
+    "front_rotor_mm": 390.0,
+    "rear_rotor_mm": 360.0,
+    "max_decel_g": 1.25,
+    "brake_bias_front": 0.56
+  },
+  "suspension": {
+    "front_type": "Double Wishbone (MagneRide)",
+    "rear_type": "Double Wishbone",
+    "front_spring_n_mm": 110.0,
+    "rear_spring_n_mm": 145.0,
+    "front_damper_ratio": 0.42,
+    "rear_damper_ratio": 0.45,
+    "ride_height_mm": 98.0,
+    "travel_mm": 110.0
+  },
+  "engine": {
+    "name": "Lamborghini Huracan STO (2022)",
+    "blurb": "Supercar | 5.2L NA V10 | 631 hp | 1470 kg | RWD",
+    "kind": "four_stroke",
+    "diesel": false,
+    "reduction_start": true,
+    "start_loud": 2.8,
+    "start_clatter": 0.0,
+    "starter_gear": 1.0,
+    "starter_decay": 0.0,
+    "fade_crank": false,
+    "sprag_start": false,
+    "case_level": 0.9,
+    "cold_turns": 0.0,
+    "start_open": 0.2,
+    "start_bypass": 0.5,
+    "bypass_rev": 0.0,
+    "bypass_hold": 2.0,
+    "bypass_close": 0.0,
+    "start_hiss": 1.0,
+    "start_fast": 350.0,
+    "start_flare": 1.4,
+    "pump_injector": false,
+    "cyl": [
+      {
+        "fire_deg": 0.0,
+        "bank": 0,
+        "header_len": 0.6,
+        "header": -1
+      },
+      {
+        "fire_deg": 72.0,
+        "bank": 1,
+        "header_len": 0.606,
+        "header": -1
+      },
+      {
+        "fire_deg": 144.0,
+        "bank": 0,
+        "header_len": 0.612,
+        "header": -1
+      },
+      {
+        "fire_deg": 216.0,
+        "bank": 1,
+        "header_len": 0.597,
+        "header": -1
+      },
+      {
+        "fire_deg": 288.0,
+        "bank": 0,
+        "header_len": 0.609,
+        "header": -1
+      },
+      {
+        "fire_deg": 360.0,
+        "bank": 1,
+        "header_len": 0.603,
+        "header": -1
+      },
+      {
+        "fire_deg": 432.0,
+        "bank": 0,
+        "header_len": 0.598,
+        "header": -1
+      },
+      {
+        "fire_deg": 504.0,
+        "bank": 1,
+        "header_len": 0.614,
+        "header": -1
+      },
+      {
+        "fire_deg": 576.0,
+        "bank": 0,
+        "header_len": 0.607,
+        "header": -1
+      },
+      {
+        "fire_deg": 648.0,
+        "bank": 1,
+        "header_len": 0.601,
+        "header": -1
+      }
+    ],
+    "litres": 5.204,
+    "bore_stroke": 1.0,
+    "compression": 12.5,
+    "rod_ratio": 1.7,
+    "idle": 900.0,
+    "redline": 8500.0,
+    "inertia": 0.18,
+    "breath": 1.22,
+    "evo": 126.0,
+    "evc": 376.0,
+    "ivo": 344.0,
+    "ivc": 592.0,
+    "walls": 1.0,
+    "friction": 1.0,
+    "burn_var": 0.035,
+    "burn_dur": 52.0,
+    "header_dia": 0.042,
+    "exhaust": [
+      {
+        "len": 1.0,
+        "dia": 0.066,
+        "loss_hz": 10500.0,
+        "gain": 0.98
+      },
+      {
+        "len": 0.34,
+        "dia": 0.125,
+        "loss_hz": 4800.0,
+        "gain": 0.94
+      },
+      {
+        "len": 0.48,
+        "dia": 0.06,
+        "loss_hz": 10500.0,
+        "gain": 0.98
+      }
+    ],
+    "cross_after": 0,
+    "cross_mix": 0.35,
+    "steep": 1.15,
+    "top_rasp": 1.0,
+    "ex_noise": 1.0,
+    "idle_hiss": 1.0,
+    "intake_hiss": 1.0,
+    "turbo_hiss": 1.0,
+    "air_hz": 11000.0,
+    "deep": 1.0,
+    "puffs": 1.0,
+    "chatter": 0.0,
+    "runner_len": 0.32,
+    "plenum": 3.0,
+    "duct_len": 0.45,
+    "blown": "none",
+    "boost_bar": 0.0,
+    "spool": 1.0,
+    "whistle": 1.0,
+    "bov": "none",
+    "plain": false,
+    "bare": 0.0,
+    "crackle": 0.55,
+    "brake_crackle": 1.0,
+    "catalyst": 0.4,
+    "ex_level": 1.0,
+    "in_level": 0.45,
+    "mech_level": 0.18,
+    "gear_whine": 0.0,
+    "dry_clutch": 0.0,
+    "block": [
+      850.0,
+      1900.0,
+      3600.0
+    ],
+    "mass": 1400.0,
+    "vmax": 220.0,
+    "gears": 6,
+    "spread": 4.2,
+    "shift_time": 0.055,
+    "grip": 0.9,
+    "squeal": 1.0,
+    "pedal_time": 0.19,
+    "gear_ratios": [],
+    "final_drive": 0.0,
+    "wheel_radius_m": 0.32,
+    "drag_coeff": 0.0,
+    "frontal_area_m2": 0.0,
+    "drivetrain": "RWD",
+    "weight_dist_front": 0.52,
+    "wheelbase_m": 2.7,
+    "cg_height_m": 0.5,
+    "max_brake_decel_g": 1.0
+  },
+  "data_sources": [
+    "Automobili Lamborghini Huracan STO Technical Sheet",
+    "Meenic/firing-order (MIT License) acoustic waveguide model parameters"
+  ],
+  "estimated_fields": [
+    "cg_height_m",
+    "aero.frontal_area_m2 (estimated from vehicle width/height if unpublished by OEM)",
+    "aero.downforce_coeff",
+    "tires.peak_grip_g",
+    "brakes.max_decel_g",
+    "brakes.brake_bias_front",
+    "suspension.front_spring_n_mm",
+    "suspension.rear_spring_n_mm",
+    "suspension.front_damper_ratio",
+    "suspension.rear_damper_ratio",
+    "suspension.travel_mm",
+    "powertrain.torque_curve (interpolated between OEM peak torque & peak power RPMs)",
+    "engine.* (acoustic waveguide lengths, valve timing, and muffler loss parameters tuned for realism)"
+  ]
+}

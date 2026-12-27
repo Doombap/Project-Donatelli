@@ -1,0 +1,251 @@
+{
+  "id": "toyota_corolla_20_2023",
+  "make": "Toyota",
+  "model": "Corolla SE 2.0",
+  "year": 2023,
+  "class": "Economy",
+  "curb_mass_kg": 1429.0,
+  "weight_distribution_front": 0.6,
+  "wheelbase_m": 2.7,
+  "track_front_m": 1.531,
+  "track_rear_m": 1.544,
+  "cg_height_m": 0.54,
+  "top_speed_kmh": 195.0,
+  "powertrain": {
+    "configuration": "2.0L NA I4 (M20A-FKS)",
+    "displacement_l": 1.987,
+    "peak_power_hp": 169.0,
+    "peak_power_rpm": 6600.0,
+    "peak_torque_nm": 205.0,
+    "peak_torque_rpm": 4400.0,
+    "redline_rpm": 6800.0,
+    "idle_rpm": 750.0,
+    "drivetrain": "FWD",
+    "transmission_type": "6-Speed iMT",
+    "gear_ratios": [
+      3.538,
+      1.913,
+      1.31,
+      0.971,
+      0.818,
+      0.7
+    ],
+    "final_drive": 4.058,
+    "torque_curve": [
+      {
+        "rpm": 750.0,
+        "torque_nm": 112.8
+      },
+      {
+        "rpm": 2392.0,
+        "torque_nm": 165.5
+      },
+      {
+        "rpm": 4400.0,
+        "torque_nm": 205
+      },
+      {
+        "rpm": 5500.0,
+        "torque_nm": 193.7
+      },
+      {
+        "rpm": 6528.0,
+        "torque_nm": 183.2
+      },
+      {
+        "rpm": 6600.0,
+        "torque_nm": 182.5
+      },
+      {
+        "rpm": 6800.0,
+        "torque_nm": 156.9
+      }
+    ]
+  },
+  "tires": {
+    "front": "225/40R18",
+    "rear": "225/40R18",
+    "rolling_radius_m": 0.3106,
+    "peak_grip_g": 0.86
+  },
+  "aero": {
+    "drag_coeff": 0.3,
+    "frontal_area_m2": 2.24,
+    "downforce_coeff": 0.0
+  },
+  "brakes": {
+    "front_rotor_mm": 283.0,
+    "rear_rotor_mm": 265.0,
+    "max_decel_g": 0.93,
+    "brake_bias_front": 0.7
+  },
+  "suspension": {
+    "front_type": "MacPherson Strut",
+    "rear_type": "Multi-Link",
+    "front_spring_n_mm": 30.0,
+    "rear_spring_n_mm": 27.0,
+    "front_damper_ratio": 0.32,
+    "rear_damper_ratio": 0.34,
+    "ride_height_mm": 135.0,
+    "travel_mm": 145.0
+  },
+  "engine": {
+    "name": "Toyota Corolla SE 2.0 (2023)",
+    "blurb": "Economy | 2.0L NA I4 (M20A-FKS) | 169 hp | 1429 kg | FWD",
+    "kind": "four_stroke",
+    "diesel": false,
+    "reduction_start": true,
+    "start_loud": 2.4,
+    "start_clatter": 0.0,
+    "starter_gear": 1.0,
+    "starter_decay": 0.0,
+    "fade_crank": false,
+    "sprag_start": false,
+    "case_level": 0.9,
+    "cold_turns": 0.0,
+    "start_open": 0.2,
+    "start_bypass": 0.0,
+    "bypass_rev": 0.0,
+    "bypass_hold": 2.0,
+    "bypass_close": 0.0,
+    "start_hiss": 1.0,
+    "start_fast": 450.0,
+    "start_flare": 0.25,
+    "pump_injector": false,
+    "cyl": [
+      {
+        "fire_deg": 0.0,
+        "bank": 0,
+        "header_len": 0.58,
+        "header": -1
+      },
+      {
+        "fire_deg": 180.0,
+        "bank": 0,
+        "header_len": 0.62,
+        "header": -1
+      },
+      {
+        "fire_deg": 360.0,
+        "bank": 0,
+        "header_len": 0.6,
+        "header": -1
+      },
+      {
+        "fire_deg": 540.0,
+        "bank": 0,
+        "header_len": 0.64,
+        "header": -1
+      }
+    ],
+    "litres": 1.987,
+    "bore_stroke": 1.0,
+    "compression": 11.2,
+    "rod_ratio": 1.7,
+    "idle": 750.0,
+    "redline": 6800.0,
+    "inertia": 0.11,
+    "breath": 1.05,
+    "evo": 126.0,
+    "evc": 376.0,
+    "ivo": 344.0,
+    "ivc": 592.0,
+    "walls": 1.0,
+    "friction": 1.0,
+    "burn_var": 0.035,
+    "burn_dur": 52.0,
+    "header_dia": 0.042,
+    "exhaust": [
+      {
+        "len": 1.9,
+        "dia": 0.056,
+        "loss_hz": 7500.0,
+        "gain": 0.97
+      },
+      {
+        "len": 0.48,
+        "dia": 0.155,
+        "loss_hz": 2600.0,
+        "gain": 0.92
+      },
+      {
+        "len": 0.42,
+        "dia": 0.052,
+        "loss_hz": 7500.0,
+        "gain": 0.97
+      }
+    ],
+    "cross_after": -1,
+    "cross_mix": 0.0,
+    "steep": 1.0,
+    "top_rasp": 1.0,
+    "ex_noise": 1.0,
+    "idle_hiss": 1.0,
+    "intake_hiss": 1.0,
+    "turbo_hiss": 1.0,
+    "air_hz": 11000.0,
+    "deep": 1.0,
+    "puffs": 1.0,
+    "chatter": 0.0,
+    "runner_len": 0.32,
+    "plenum": 3.0,
+    "duct_len": 0.45,
+    "blown": "none",
+    "boost_bar": 0.0,
+    "spool": 1.0,
+    "whistle": 1.0,
+    "bov": "none",
+    "plain": false,
+    "bare": 0.0,
+    "crackle": 0.1,
+    "brake_crackle": 1.0,
+    "catalyst": 0.4,
+    "ex_level": 1.0,
+    "in_level": 0.5,
+    "mech_level": 0.18,
+    "gear_whine": 0.0,
+    "dry_clutch": 0.0,
+    "block": [
+      850.0,
+      1900.0,
+      3600.0
+    ],
+    "mass": 1400.0,
+    "vmax": 220.0,
+    "gears": 6,
+    "spread": 4.2,
+    "shift_time": 0.25,
+    "grip": 0.9,
+    "squeal": 1.0,
+    "pedal_time": 0.19,
+    "gear_ratios": [],
+    "final_drive": 0.0,
+    "wheel_radius_m": 0.32,
+    "drag_coeff": 0.0,
+    "frontal_area_m2": 0.0,
+    "drivetrain": "RWD",
+    "weight_dist_front": 0.52,
+    "wheelbase_m": 2.7,
+    "cg_height_m": 0.5,
+    "max_brake_decel_g": 1.0
+  },
+  "data_sources": [
+    "Toyota USA 2023 Corolla Specification Sheet",
+    "Meenic/firing-order (MIT License) acoustic waveguide model parameters"
+  ],
+  "estimated_fields": [
+    "cg_height_m",
+    "aero.frontal_area_m2 (estimated from vehicle width/height if unpublished by OEM)",
+    "aero.downforce_coeff",
+    "tires.peak_grip_g",
+    "brakes.max_decel_g",
+    "brakes.brake_bias_front",
+    "suspension.front_spring_n_mm",
+    "suspension.rear_spring_n_mm",
+    "suspension.front_damper_ratio",
+    "suspension.rear_damper_ratio",
+    "suspension.travel_mm",
+    "powertrain.torque_curve (interpolated between OEM peak torque & peak power RPMs)",
+    "engine.* (acoustic waveguide lengths, valve timing, and muffler loss parameters tuned for realism)"
+  ]
+}

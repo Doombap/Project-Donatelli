@@ -7,66 +7,80 @@
     "front_torque_split": 0.35,
     "rear_torque_split": 0.65,
     "differential_type": "dccd_lsd",
-    "lsd_lock_ratio": 0.50
+    "lsd_lock_ratio": 0.55
   },
   "chassis": {
     "curb_weight_kg": 1270.0,
-    "weight_distribution_front": 0.60,
+    "weight_distribution_front": 0.58,
     "wheelbase_m": 2.520,
     "track_front_m": 1.480,
     "track_rear_m": 1.500,
     "length_m": 4.365,
     "width_m": 1.770,
     "height_m": 1.390,
-    "com_height_m": 0.47
+    "com_height_m": 0.45
   },
   "engine": {
     "code": "EJ22G",
     "aspiration": "turbocharged_boxer4",
     "displacement_cc": 2212,
+    "bore_mm": 96.9,
+    "stroke_mm": 75.0,
+    "compression_ratio": 8.0,
+    "turbocharger": "IHI RHF5HB VF23",
     "idle_rpm": 800,
     "redline_rpm": 7900,
     "peak_power_kw": 206.0,
     "peak_power_rpm": 6000,
-    "peak_torque_nm": 363.0,
+    "peak_torque_nm": 362.8,
     "peak_torque_rpm": 3200,
-    "flywheel_inertia_kgm2": 0.18,
+    "flywheel_inertia_kgm2": 0.16,
     "torque_curve_nm": [
-      [1000, 145],
-      [2000, 210],
-      [2800, 320],
-      [3200, 363],
-      [4000, 360],
-      [5000, 345],
-      [6000, 328],
-      [7000, 285],
-      [7900, 240]
+      [800, 145],
+      [1500, 195],
+      [2200, 265],
+      [2800, 338],
+      [3200, 362.8],
+      [4000, 361.0],
+      [4800, 354.0],
+      [5500, 344.0],
+      [6000, 332.0],
+      [6800, 302.0],
+      [7500, 272.0],
+      [7900, 250.0]
     ]
   },
   "transmission": {
-    "type": "manual_5speed",
+    "type": "manual_5speed_close_ratio",
+    "clutch": "twin_plate_sintered_ceramic",
     "final_drive": 4.444,
     "reverse_ratio": 3.416,
     "gear_ratios": [3.083, 2.062, 1.545, 1.151, 0.825],
-    "shift_time_s": 0.17
+    "shift_time_s": 0.14
   },
   "tires": {
-    "front_size": "235/40R17",
-    "rear_size": "235/40R17",
+    "model": "Pirelli P-Zero",
+    "front_size": "235/40ZR17",
+    "rear_size": "235/40ZR17",
     "front_radius_m": 0.310,
     "rear_radius_m": 0.310,
     "front_width_m": 0.235,
     "rear_width_m": 0.235
   },
   "brakes": {
-    "max_brake_torque_nm": 3600.0,
+    "calipers": "4-pot front / 2-pot rear ventilated",
+    "max_brake_torque_nm": 3850.0,
     "front_bias": 0.65,
     "abs_equipped": true
   },
   "aero": {
     "drag_coefficient": 0.34,
-    "frontal_area_m2": 2.05,
+    "frontal_area_m2": 2.06,
     "downforce_front_coeff": 0.05,
-    "downforce_rear_coeff": 0.12
+    "downforce_rear_coeff": 0.13
+  },
+  "benchmarks": {
+    "zero_to_100_kmh_s": 4.9,
+    "top_speed_kmh": 248.0
   }
 }

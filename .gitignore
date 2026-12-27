@@ -1,0 +1,8 @@
+# Godot 4 cache & build outputs
+.godot/
+builds/
+*.tmp
+*.log
+
+# Raw downloaded package (installed cleanly under addons/firing_order_engine/)
+FiringOrder-Godot4-Package/

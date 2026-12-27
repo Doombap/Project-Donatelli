@@ -1,0 +1,271 @@
+{
+  "id": "bmw_m4_comp_g82_2023",
+  "make": "BMW",
+  "model": "M4 Competition xDrive (G82)",
+  "year": 2023,
+  "class": "Sports",
+  "curb_mass_kg": 1775.0,
+  "weight_distribution_front": 0.53,
+  "wheelbase_m": 2.857,
+  "track_front_m": 1.617,
+  "track_rear_m": 1.605,
+  "cg_height_m": 0.46,
+  "top_speed_kmh": 290.0,
+  "powertrain": {
+    "configuration": "3.0L Twin-Turbo Straight-6 (S58)",
+    "displacement_l": 2.993,
+    "peak_power_hp": 503.0,
+    "peak_power_rpm": 6250.0,
+    "peak_torque_nm": 650.0,
+    "peak_torque_rpm": 2750.0,
+    "redline_rpm": 7200.0,
+    "idle_rpm": 780.0,
+    "drivetrain": "AWD",
+    "transmission_type": "8-Speed M Steptronic",
+    "gear_ratios": [
+      5.0,
+      3.2,
+      2.143,
+      1.72,
+      1.313,
+      1.0,
+      0.823,
+      0.64
+    ],
+    "final_drive": 3.154,
+    "torque_curve": [
+      {
+        "rpm": 780.0,
+        "torque_nm": 292.5
+      },
+      {
+        "rpm": 1666.0,
+        "torque_nm": 496.8
+      },
+      {
+        "rpm": 2750.0,
+        "torque_nm": 650
+      },
+      {
+        "rpm": 4500.0,
+        "torque_nm": 611.8
+      },
+      {
+        "rpm": 6250.0,
+        "torque_nm": 573.6
+      },
+      {
+        "rpm": 6912.0,
+        "torque_nm": 517.6
+      },
+      {
+        "rpm": 7200.0,
+        "torque_nm": 493.3
+      }
+    ]
+  },
+  "tires": {
+    "front": "275/35R19",
+    "rear": "285/30R20",
+    "rolling_radius_m": 0.331,
+    "peak_grip_g": 1.05
+  },
+  "aero": {
+    "drag_coeff": 0.34,
+    "frontal_area_m2": 2.28,
+    "downforce_coeff": 0.12
+  },
+  "brakes": {
+    "front_rotor_mm": 380.0,
+    "rear_rotor_mm": 370.0,
+    "max_decel_g": 1.13,
+    "brake_bias_front": 0.63
+  },
+  "suspension": {
+    "front_type": "Double-Joint Strut",
+    "rear_type": "5-Link",
+    "front_spring_n_mm": 62.0,
+    "rear_spring_n_mm": 84.0,
+    "front_damper_ratio": 0.42,
+    "rear_damper_ratio": 0.45,
+    "ride_height_mm": 120.0,
+    "travel_mm": 145.0
+  },
+  "engine": {
+    "name": "BMW M4 Competition xDrive (G82) (2023)",
+    "blurb": "Sports | 3.0L Twin-Turbo Straight-6 (S58) | 503 hp | 1775 kg | AWD",
+    "kind": "four_stroke",
+    "diesel": false,
+    "reduction_start": true,
+    "start_loud": 2.4,
+    "start_clatter": 0.0,
+    "starter_gear": 1.0,
+    "starter_decay": 0.0,
+    "fade_crank": false,
+    "sprag_start": false,
+    "case_level": 0.9,
+    "cold_turns": 0.0,
+    "start_open": 0.2,
+    "start_bypass": 0.0,
+    "bypass_rev": 0.0,
+    "bypass_hold": 2.0,
+    "bypass_close": 0.0,
+    "start_hiss": 1.0,
+    "start_fast": 450.0,
+    "start_flare": 0.25,
+    "pump_injector": false,
+    "cyl": [
+      {
+        "fire_deg": 0.0,
+        "bank": 0,
+        "header_len": 0.45,
+        "header": -1
+      },
+      {
+        "fire_deg": 120.0,
+        "bank": 0,
+        "header_len": 0.42,
+        "header": -1
+      },
+      {
+        "fire_deg": 240.0,
+        "bank": 0,
+        "header_len": 0.5,
+        "header": -1
+      },
+      {
+        "fire_deg": 360.0,
+        "bank": 0,
+        "header_len": 0.44,
+        "header": -1
+      },
+      {
+        "fire_deg": 480.0,
+        "bank": 0,
+        "header_len": 0.52,
+        "header": -1
+      },
+      {
+        "fire_deg": 600.0,
+        "bank": 0,
+        "header_len": 0.47,
+        "header": -1
+      }
+    ],
+    "litres": 2.993,
+    "bore_stroke": 1.0,
+    "compression": 10.2,
+    "rod_ratio": 1.7,
+    "idle": 780.0,
+    "redline": 7200.0,
+    "inertia": 0.19,
+    "breath": 1.05,
+    "evo": 126.0,
+    "evc": 376.0,
+    "ivo": 344.0,
+    "ivc": 592.0,
+    "walls": 1.0,
+    "friction": 1.0,
+    "burn_var": 0.035,
+    "burn_dur": 52.0,
+    "header_dia": 0.042,
+    "exhaust": [
+      {
+        "len": 0.18,
+        "dia": 0.056,
+        "loss_hz": 3600.0,
+        "gain": 0.85
+      },
+      {
+        "len": 1.8,
+        "dia": 0.078,
+        "loss_hz": 7500.0,
+        "gain": 0.97
+      },
+      {
+        "len": 0.45,
+        "dia": 0.165,
+        "loss_hz": 3000.0,
+        "gain": 0.94
+      },
+      {
+        "len": 0.5,
+        "dia": 0.076,
+        "loss_hz": 8000.0,
+        "gain": 0.97
+      }
+    ],
+    "cross_after": -1,
+    "cross_mix": 0.0,
+    "steep": 1.0,
+    "top_rasp": 1.0,
+    "ex_noise": 1.0,
+    "idle_hiss": 1.0,
+    "intake_hiss": 1.0,
+    "turbo_hiss": 1.0,
+    "air_hz": 11000.0,
+    "deep": 1.0,
+    "puffs": 1.0,
+    "chatter": 0.0,
+    "runner_len": 0.32,
+    "plenum": 3.0,
+    "duct_len": 0.45,
+    "blown": "turbo",
+    "boost_bar": 1.7,
+    "spool": 1.05,
+    "whistle": 1.1,
+    "bov": "blow_off",
+    "plain": false,
+    "bare": 0.0,
+    "crackle": 0.45,
+    "brake_crackle": 1.0,
+    "catalyst": 0.4,
+    "ex_level": 1.0,
+    "in_level": 0.38,
+    "mech_level": 0.18,
+    "gear_whine": 0.0,
+    "dry_clutch": 0.0,
+    "block": [
+      850.0,
+      1900.0,
+      3600.0
+    ],
+    "mass": 1400.0,
+    "vmax": 220.0,
+    "gears": 6,
+    "spread": 4.2,
+    "shift_time": 0.085,
+    "grip": 0.9,
+    "squeal": 1.0,
+    "pedal_time": 0.19,
+    "gear_ratios": [],
+    "final_drive": 0.0,
+    "wheel_radius_m": 0.32,
+    "drag_coeff": 0.0,
+    "frontal_area_m2": 0.0,
+    "drivetrain": "RWD",
+    "weight_dist_front": 0.52,
+    "wheelbase_m": 2.7,
+    "cg_height_m": 0.5,
+    "max_brake_decel_g": 1.0
+  },
+  "data_sources": [
+    "BMW USA 2023 M4 Competition Technical Data",
+    "Meenic/firing-order (MIT License) acoustic waveguide model parameters"
+  ],
+  "estimated_fields": [
+    "cg_height_m",
+    "aero.frontal_area_m2 (estimated from vehicle width/height if unpublished by OEM)",
+    "aero.downforce_coeff",
+    "tires.peak_grip_g",
+    "brakes.max_decel_g",
+    "brakes.brake_bias_front",
+    "suspension.front_spring_n_mm",
+    "suspension.rear_spring_n_mm",
+    "suspension.front_damper_ratio",
+    "suspension.rear_damper_ratio",
+    "suspension.travel_mm",
+    "powertrain.torque_curve (interpolated between OEM peak torque & peak power RPMs)",
+    "engine.* (acoustic waveguide lengths, valve timing, and muffler loss parameters tuned for realism)"
+  ]
+}

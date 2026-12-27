@@ -1,0 +1,251 @@
+{
+  "id": "toyota_gr_corolla_2023",
+  "make": "Toyota",
+  "model": "GR Corolla Core",
+  "year": 2023,
+  "class": "Hot Hatch",
+  "curb_mass_kg": 1475.0,
+  "weight_distribution_front": 0.59,
+  "wheelbase_m": 2.639,
+  "track_front_m": 1.59,
+  "track_rear_m": 1.621,
+  "cg_height_m": 0.51,
+  "top_speed_kmh": 230.0,
+  "powertrain": {
+    "configuration": "1.6L Turbo I3 (G16E-GTS)",
+    "displacement_l": 1.618,
+    "peak_power_hp": 300.0,
+    "peak_power_rpm": 6500.0,
+    "peak_torque_nm": 370.0,
+    "peak_torque_rpm": 3000.0,
+    "redline_rpm": 7200.0,
+    "idle_rpm": 850.0,
+    "drivetrain": "AWD",
+    "transmission_type": "6-Speed iMT",
+    "gear_ratios": [
+      3.538,
+      2.238,
+      1.535,
+      1.162,
+      1.081,
+      0.902
+    ],
+    "final_drive": 4.058,
+    "torque_curve": [
+      {
+        "rpm": 850.0,
+        "torque_nm": 166.5
+      },
+      {
+        "rpm": 1818.0,
+        "torque_nm": 282.9
+      },
+      {
+        "rpm": 3000.0,
+        "torque_nm": 370
+      },
+      {
+        "rpm": 4750.0,
+        "torque_nm": 349.5
+      },
+      {
+        "rpm": 6500.0,
+        "torque_nm": 328.9
+      },
+      {
+        "rpm": 6912.0,
+        "torque_nm": 301.8
+      },
+      {
+        "rpm": 7200.0,
+        "torque_nm": 282.9
+      }
+    ]
+  },
+  "tires": {
+    "front": "235/40R18",
+    "rear": "235/40R18",
+    "rolling_radius_m": 0.3145,
+    "peak_grip_g": 1.01
+  },
+  "aero": {
+    "drag_coeff": 0.35,
+    "frontal_area_m2": 2.26,
+    "downforce_coeff": 0.06
+  },
+  "brakes": {
+    "front_rotor_mm": 356.0,
+    "rear_rotor_mm": 297.0,
+    "max_decel_g": 1.09,
+    "brake_bias_front": 0.69
+  },
+  "suspension": {
+    "front_type": "MacPherson Strut",
+    "rear_type": "Double Wishbone",
+    "front_spring_n_mm": 60.0,
+    "rear_spring_n_mm": 54.0,
+    "front_damper_ratio": 0.42,
+    "rear_damper_ratio": 0.45,
+    "ride_height_mm": 135.0,
+    "travel_mm": 145.0
+  },
+  "engine": {
+    "name": "Toyota GR Corolla Core (2023)",
+    "blurb": "Hot Hatch | 1.6L Turbo I3 (G16E-GTS) | 300 hp | 1475 kg | AWD",
+    "kind": "four_stroke",
+    "diesel": false,
+    "reduction_start": true,
+    "start_loud": 2.4,
+    "start_clatter": 0.0,
+    "starter_gear": 1.0,
+    "starter_decay": 0.0,
+    "fade_crank": false,
+    "sprag_start": false,
+    "case_level": 0.9,
+    "cold_turns": 0.0,
+    "start_open": 0.2,
+    "start_bypass": 0.0,
+    "bypass_rev": 0.0,
+    "bypass_hold": 2.0,
+    "bypass_close": 0.0,
+    "start_hiss": 1.0,
+    "start_fast": 450.0,
+    "start_flare": 0.25,
+    "pump_injector": false,
+    "cyl": [
+      {
+        "fire_deg": 0.0,
+        "bank": 0,
+        "header_len": 0.42,
+        "header": -1
+      },
+      {
+        "fire_deg": 240.0,
+        "bank": 0,
+        "header_len": 0.46,
+        "header": -1
+      },
+      {
+        "fire_deg": 480.0,
+        "bank": 0,
+        "header_len": 0.44,
+        "header": -1
+      }
+    ],
+    "litres": 1.618,
+    "bore_stroke": 1.0,
+    "compression": 10.5,
+    "rod_ratio": 1.7,
+    "idle": 850.0,
+    "redline": 7200.0,
+    "inertia": 0.095,
+    "breath": 1.05,
+    "evo": 126.0,
+    "evc": 376.0,
+    "ivo": 344.0,
+    "ivc": 592.0,
+    "walls": 1.0,
+    "friction": 1.0,
+    "burn_var": 0.035,
+    "burn_dur": 52.0,
+    "header_dia": 0.042,
+    "exhaust": [
+      {
+        "len": 0.2,
+        "dia": 0.052,
+        "loss_hz": 4000.0,
+        "gain": 0.88
+      },
+      {
+        "len": 1.75,
+        "dia": 0.062,
+        "loss_hz": 8000.0,
+        "gain": 0.97
+      },
+      {
+        "len": 0.42,
+        "dia": 0.145,
+        "loss_hz": 3000.0,
+        "gain": 0.93
+      },
+      {
+        "len": 0.38,
+        "dia": 0.06,
+        "loss_hz": 8500.0,
+        "gain": 0.97
+      }
+    ],
+    "cross_after": -1,
+    "cross_mix": 0.0,
+    "steep": 1.0,
+    "top_rasp": 1.0,
+    "ex_noise": 1.0,
+    "idle_hiss": 1.0,
+    "intake_hiss": 1.0,
+    "turbo_hiss": 1.0,
+    "air_hz": 11000.0,
+    "deep": 1.0,
+    "puffs": 1.0,
+    "chatter": 0.0,
+    "runner_len": 0.32,
+    "plenum": 3.0,
+    "duct_len": 0.45,
+    "blown": "turbo",
+    "boost_bar": 1.75,
+    "spool": 0.85,
+    "whistle": 1.0,
+    "bov": "blow_off",
+    "plain": false,
+    "bare": 0.0,
+    "crackle": 0.35,
+    "brake_crackle": 1.0,
+    "catalyst": 0.4,
+    "ex_level": 1.0,
+    "in_level": 0.38,
+    "mech_level": 0.18,
+    "gear_whine": 0.0,
+    "dry_clutch": 0.0,
+    "block": [
+      850.0,
+      1900.0,
+      3600.0
+    ],
+    "mass": 1400.0,
+    "vmax": 220.0,
+    "gears": 6,
+    "spread": 4.2,
+    "shift_time": 0.18,
+    "grip": 0.9,
+    "squeal": 1.0,
+    "pedal_time": 0.19,
+    "gear_ratios": [],
+    "final_drive": 0.0,
+    "wheel_radius_m": 0.32,
+    "drag_coeff": 0.0,
+    "frontal_area_m2": 0.0,
+    "drivetrain": "RWD",
+    "weight_dist_front": 0.52,
+    "wheelbase_m": 2.7,
+    "cg_height_m": 0.5,
+    "max_brake_decel_g": 1.0
+  },
+  "data_sources": [
+    "Toyota USA 2023 GR Corolla Press Specifications",
+    "Meenic/firing-order (MIT License) acoustic waveguide model parameters"
+  ],
+  "estimated_fields": [
+    "cg_height_m",
+    "aero.frontal_area_m2 (estimated from vehicle width/height if unpublished by OEM)",
+    "aero.downforce_coeff",
+    "tires.peak_grip_g",
+    "brakes.max_decel_g",
+    "brakes.brake_bias_front",
+    "suspension.front_spring_n_mm",
+    "suspension.rear_spring_n_mm",
+    "suspension.front_damper_ratio",
+    "suspension.rear_damper_ratio",
+    "suspension.travel_mm",
+    "powertrain.torque_curve (interpolated between OEM peak torque & peak power RPMs)",
+    "engine.* (acoustic waveguide lengths, valve timing, and muffler loss parameters tuned for realism)"
+  ]
+}

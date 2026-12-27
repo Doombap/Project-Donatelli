@@ -1,0 +1,283 @@
+{
+  "id": "jeep_grand_cherokee_trackhawk_2021",
+  "make": "Jeep",
+  "model": "Grand Cherokee Trackhawk",
+  "year": 2021,
+  "class": "SUV",
+  "curb_mass_kg": 2433.0,
+  "weight_distribution_front": 0.55,
+  "wheelbase_m": 2.915,
+  "track_front_m": 1.628,
+  "track_rear_m": 1.634,
+  "cg_height_m": 0.68,
+  "top_speed_kmh": 290.0,
+  "powertrain": {
+    "configuration": "6.2L Supercharged V8 (HEMI)",
+    "displacement_l": 6.166,
+    "peak_power_hp": 707.0,
+    "peak_power_rpm": 6000.0,
+    "peak_torque_nm": 875.0,
+    "peak_torque_rpm": 4800.0,
+    "redline_rpm": 6200.0,
+    "idle_rpm": 700.0,
+    "drivetrain": "AWD",
+    "transmission_type": "8-Speed Auto (ZF 8HP95)",
+    "gear_ratios": [
+      4.71,
+      3.14,
+      2.1,
+      1.67,
+      1.29,
+      1.0,
+      0.84,
+      0.67
+    ],
+    "final_drive": 3.7,
+    "torque_curve": [
+      {
+        "rpm": 700.0,
+        "torque_nm": 393.8
+      },
+      {
+        "rpm": 2545.0,
+        "torque_nm": 668.9
+      },
+      {
+        "rpm": 4800.0,
+        "torque_nm": 875
+      },
+      {
+        "rpm": 5400.0,
+        "torque_nm": 857.4
+      },
+      {
+        "rpm": 5952.0,
+        "torque_nm": 841.2
+      },
+      {
+        "rpm": 6000.0,
+        "torque_nm": 839.8
+      },
+      {
+        "rpm": 6200.0,
+        "torque_nm": 722.2
+      }
+    ]
+  },
+  "tires": {
+    "front": "295/45R20",
+    "rear": "295/45R20",
+    "rolling_radius_m": 0.3771,
+    "peak_grip_g": 0.94
+  },
+  "aero": {
+    "drag_coeff": 0.37,
+    "frontal_area_m2": 2.88,
+    "downforce_coeff": 0.0
+  },
+  "brakes": {
+    "front_rotor_mm": 400.0,
+    "rear_rotor_mm": 350.0,
+    "max_decel_g": 1.02,
+    "brake_bias_front": 0.65
+  },
+  "suspension": {
+    "front_type": "Short/Long Arm (Bilstein)",
+    "rear_type": "Multi-Link",
+    "front_spring_n_mm": 64.0,
+    "rear_spring_n_mm": 76.0,
+    "front_damper_ratio": 0.32,
+    "rear_damper_ratio": 0.34,
+    "ride_height_mm": 205.0,
+    "travel_mm": 220.0
+  },
+  "engine": {
+    "name": "Jeep Grand Cherokee Trackhawk (2021)",
+    "blurb": "SUV | 6.2L Supercharged V8 (HEMI) | 707 hp | 2433 kg | AWD",
+    "kind": "four_stroke",
+    "diesel": false,
+    "reduction_start": true,
+    "start_loud": 2.4,
+    "start_clatter": 0.0,
+    "starter_gear": 1.0,
+    "starter_decay": 0.0,
+    "fade_crank": false,
+    "sprag_start": false,
+    "case_level": 0.9,
+    "cold_turns": 0.0,
+    "start_open": 0.2,
+    "start_bypass": 0.7,
+    "bypass_rev": 0.0,
+    "bypass_hold": 2.0,
+    "bypass_close": 0.0,
+    "start_hiss": 1.0,
+    "start_fast": 450.0,
+    "start_flare": 1.3,
+    "pump_injector": false,
+    "cyl": [
+      {
+        "fire_deg": 0.0,
+        "bank": 0,
+        "header_len": 0.64,
+        "header": -1
+      },
+      {
+        "fire_deg": 90.0,
+        "bank": 1,
+        "header_len": 0.76,
+        "header": -1
+      },
+      {
+        "fire_deg": 180.0,
+        "bank": 1,
+        "header_len": 0.58,
+        "header": -1
+      },
+      {
+        "fire_deg": 270.0,
+        "bank": 0,
+        "header_len": 0.82,
+        "header": -1
+      },
+      {
+        "fire_deg": 360.0,
+        "bank": 1,
+        "header_len": 0.7,
+        "header": -1
+      },
+      {
+        "fire_deg": 450.0,
+        "bank": 0,
+        "header_len": 0.62,
+        "header": -1
+      },
+      {
+        "fire_deg": 540.0,
+        "bank": 0,
+        "header_len": 0.86,
+        "header": -1
+      },
+      {
+        "fire_deg": 630.0,
+        "bank": 1,
+        "header_len": 0.68,
+        "header": -1
+      }
+    ],
+    "litres": 6.166,
+    "bore_stroke": 1.12,
+    "compression": 9.5,
+    "rod_ratio": 1.7,
+    "idle": 700.0,
+    "redline": 6200.0,
+    "inertia": 0.36,
+    "breath": 1.05,
+    "evo": 126.0,
+    "evc": 376.0,
+    "ivo": 344.0,
+    "ivc": 592.0,
+    "walls": 1.0,
+    "friction": 1.0,
+    "burn_var": 0.035,
+    "burn_dur": 52.0,
+    "header_dia": 0.048,
+    "exhaust": [
+      {
+        "len": 1.25,
+        "dia": 0.074,
+        "loss_hz": 8500.0,
+        "gain": 0.97
+      },
+      {
+        "len": 0.85,
+        "dia": 0.072,
+        "loss_hz": 7500.0,
+        "gain": 0.97
+      },
+      {
+        "len": 0.48,
+        "dia": 0.155,
+        "loss_hz": 3000.0,
+        "gain": 0.94
+      },
+      {
+        "len": 0.7,
+        "dia": 0.07,
+        "loss_hz": 8000.0,
+        "gain": 0.97
+      }
+    ],
+    "cross_after": 0,
+    "cross_mix": 0.4,
+    "steep": 1.0,
+    "top_rasp": 1.0,
+    "ex_noise": 1.0,
+    "idle_hiss": 1.0,
+    "intake_hiss": 1.0,
+    "turbo_hiss": 1.0,
+    "air_hz": 11000.0,
+    "deep": 1.0,
+    "puffs": 1.0,
+    "chatter": 0.0,
+    "runner_len": 0.32,
+    "plenum": 3.0,
+    "duct_len": 0.45,
+    "blown": "roots",
+    "boost_bar": 0.8,
+    "spool": 1.0,
+    "whistle": 1.45,
+    "bov": "none",
+    "plain": false,
+    "bare": 0.0,
+    "crackle": 0.45,
+    "brake_crackle": 1.0,
+    "catalyst": 0.4,
+    "ex_level": 1.0,
+    "in_level": 0.52,
+    "mech_level": 0.18,
+    "gear_whine": 0.0,
+    "dry_clutch": 0.0,
+    "block": [
+      850.0,
+      1900.0,
+      3600.0
+    ],
+    "mass": 1400.0,
+    "vmax": 220.0,
+    "gears": 6,
+    "spread": 4.2,
+    "shift_time": 0.12,
+    "grip": 0.9,
+    "squeal": 1.0,
+    "pedal_time": 0.19,
+    "gear_ratios": [],
+    "final_drive": 0.0,
+    "wheel_radius_m": 0.32,
+    "drag_coeff": 0.0,
+    "frontal_area_m2": 0.0,
+    "drivetrain": "RWD",
+    "weight_dist_front": 0.52,
+    "wheelbase_m": 2.7,
+    "cg_height_m": 0.5,
+    "max_brake_decel_g": 1.0
+  },
+  "data_sources": [
+    "Stellantis / Jeep 2021 Grand Cherokee Trackhawk Press Kit",
+    "Meenic/firing-order (MIT License) acoustic waveguide model parameters"
+  ],
+  "estimated_fields": [
+    "cg_height_m",
+    "aero.frontal_area_m2 (estimated from vehicle width/height if unpublished by OEM)",
+    "aero.downforce_coeff",
+    "tires.peak_grip_g",
+    "brakes.max_decel_g",
+    "brakes.brake_bias_front",
+    "suspension.front_spring_n_mm",
+    "suspension.rear_spring_n_mm",
+    "suspension.front_damper_ratio",
+    "suspension.rear_damper_ratio",
+    "suspension.travel_mm",
+    "powertrain.torque_curve (interpolated between OEM peak torque & peak power RPMs)",
+    "engine.* (acoustic waveguide lengths, valve timing, and muffler loss parameters tuned for realism)"
+  ]
+}
