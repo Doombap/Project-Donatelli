@@ -28,7 +28,6 @@ NetworkManager="*res://scripts/network/network_manager.gd"
 window/size/viewport_width=1600
 window/size/viewport_height=900
 window/stretch/mode="canvas_items"
-window/vsync/vsync_mode=1
 
 [editor_plugins]
 
@@ -602,14 +601,13 @@ toggle_menu={
 [physics]
 
 common/physics_ticks_per_second=120
-common/physics_interpolation=true
 3d/physics_engine="Jolt Physics"
 3d/default_gravity=9.81
+common/physics_interpolation=true
 
 [rendering]
 
-lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+textures/default_filters/anisotropic_filtering_level=3
 anti_aliasing/quality/msaa_3d=2
 anti_aliasing/quality/screen_space_aa=1
-textures/default_filters/anisotropic_filtering_level=3

@@ -6,3 +6,6 @@ builds/
 
 # Raw downloaded package (installed cleanly under addons/firing_order_engine/)
 FiringOrder-Godot4-Package/
+
+# Godot reloadable GDExtension temp lock copies
+**/~*.dll
