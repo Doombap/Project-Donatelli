@@ -35,7 +35,6 @@ var _look_pitch: float = 0.0
 var _orbit_yaw: float = 0.55
 var _orbit_pitch: float = 0.24
 var _chase_yaw_offset: float = 0.0
-var _chase_yaw_offset: float = 0.0
 var _zoomed: bool = false
 var _chase_world_pos: Vector3 = Vector3.ZERO
 var _chase_world_yaw: float = 0.0
