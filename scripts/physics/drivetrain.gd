@@ -229,15 +229,16 @@ func step(
 		else:
 			clutch_engagement = move_toward(clutch_engagement, 1.0, dt * 18.0)
 
-	# Real flywheel kinetic energy dump ONLY when revved clearly above idle (prevents idle creep in 1st..6th!)
+	# Real flywheel kinetic energy dump on manual clutch-dump / clutch-kick (never perpetual free torque in auto launch!)
 	var flywheel_transfer_nm := 0.0
 	if not is_shifting and gear != 0 and clutch_engagement > 0.08:
 		var rpm_above_idle := rpm - (config.idle_rpm + 450.0)
 		var rpm_above_wheels := rpm - wheel_rpm
-		if rpm_above_idle > 0.0 and rpm_above_wheels > 400.0:
-			# Physical clutch plate friction transfers stored flywheel momentum directly into gearbox!
-			var transfer_rpm := minf(rpm_above_idle, rpm_above_wheels - 300.0)
-			flywheel_transfer_nm = clampf(transfer_rpm * 0.16 * clutch_engagement, 0.0, config.peak_torque_nm * 1.15)
+		if rpm_above_idle > 0.0 and rpm_above_wheels > 450.0 and (not auto_shift or clutch_kick_boost > 0.02):
+			# Physical clutch plate friction transfers stored flywheel momentum into gearbox proportional to flywheel inertia
+			var transfer_rpm := minf(rpm_above_idle, rpm_above_wheels - 350.0)
+			var fw_gain := 0.055 * (config.flywheel_inertia_kgm2 / 0.16)
+			flywheel_transfer_nm = clampf(transfer_rpm * fw_gain * clutch_engagement, 0.0, config.peak_torque_nm * 0.40)
 		if (clutch_engagement - _prev_clutch_eng) > 0.012 and rpm_above_idle > 200.0 and rpm_above_wheels > 650.0:
 			var rpm_excess := clampf((rpm_above_wheels - 500.0) / 3200.0, 0.0, 0.80)
 			clutch_kick_boost = maxf(clutch_kick_boost, rpm_excess)
@@ -257,7 +258,7 @@ func step(
 	if config.aspiration.begins_with("turbo"):
 		var boost_norm := clampf(turbo_boost_bar / maxf(config.turbo_max_boost_bar, 0.5), 0.0, 1.0)
 		var ic_soak := 1.0 - clampf((intercooler_temp_c - 60.0) / 450.0, 0.0, 0.06)
-		raw_torque *= lerpf(0.78, 1.08, boost_norm) * ic_soak
+		raw_torque *= lerpf(0.66, 1.00, boost_norm) * ic_soak
 	var engine_torque := 0.0
 	if rev_limiter_cut > 0.0:
 		engine_torque = -raw_torque * 0.15
@@ -292,7 +293,7 @@ func step(
 		var wheel_r := maxf(config.rear_radius_m if config.rear_torque_split >= config.front_torque_split else config.front_radius_m, 0.22)
 		var ground_rpm := absf(forward_speed_mps / wheel_r) * absf(total_ratio) * (60.0 / TAU)
 		# Realistic launch clutch slip puts engine in its torque/turbo band off the line
-		var launch_floor := config.idle_rpm + eff_throttle * 3100.0
+		var launch_floor := config.idle_rpm + eff_throttle * 2400.0
 		var ref_rpm := lerpf(ground_rpm, maxf(wheel_rpm, ground_rpm), 0.72)
 		var coupled_rpm := maxf(ref_rpm, launch_floor if absf(forward_speed_mps) < 7.5 and wheel_rpm < 3600.0 else config.idle_rpm)
 		var blend := clampf((clutch_engagement - 0.20) / 0.65, 0.0, 1.0)
@@ -409,7 +410,7 @@ func _update_auto_shift(raw_throttle: float, raw_brake: float, forward_speed_mps
 		if raw_brake > 0.15:
 			downshift_rpm = maxf(downshift_rpm, lerpf(config.redline_rpm * 0.34, config.redline_rpm * 0.48, clampf(raw_brake, 0.0, 1.0)))
 
-		if ground_rpm >= upshift_rpm and raw_throttle > 0.08 and gear < config.gear_ratios.size():
+		if (ground_rpm >= upshift_rpm or (rpm >= config.redline_rpm * 0.96 and ground_rpm >= config.redline_rpm * 0.72)) and raw_throttle > 0.08 and gear < config.gear_ratios.size():
 			_begin_shift(gear + 1)
 		elif ground_rpm <= downshift_rpm and gear > 1 and (raw_brake > 0.15 or abs_g_lat <= 0.35):
 			var cur_r := maxf(absf(get_gear_ratio(gear)), 0.01)

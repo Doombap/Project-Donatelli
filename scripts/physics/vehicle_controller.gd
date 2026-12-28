@@ -649,7 +649,7 @@ func _physics_process(dt: float) -> void:
 	# 2. TCS (Traction Control System) — positive wheelspin only (never triggers on handbrake/braking!)
 	var tcs_cut := 0.0
 	_tcs_hold = maxf(0.0, _tcs_hold - dt)
-	if tcs_enabled and input_throttle > 0.25 and speed_mps > 4.0 and input_handbrake < 0.2:
+	if tcs_enabled and input_throttle > 0.25 and speed_mps > 1.2 and input_handbrake < 0.2:
 		var max_driven_slip := 0.0
 		if config.front_torque_split > 0.05:
 			max_driven_slip = maxf(max_driven_slip, maxf(wheels[0].last_tire_output.slip_ratio, wheels[1].last_tire_output.slip_ratio))
@@ -658,8 +658,8 @@ func _physics_process(dt: float) -> void:
 		var surf_id := wheels[2].current_surface.surface_id
 		var tcs_thresh := config.tcs_slip_threshold * (1.45 if surf_id in ["dirt", "gravel", "ice"] else 1.0)
 		if max_driven_slip > tcs_thresh:
-			_tcs_hold = 0.16
-			tcs_cut = clampf((max_driven_slip - (tcs_thresh - 0.02)) * 0.75, 0.0, 0.28)
+			_tcs_hold = 0.08
+			tcs_cut = clampf((max_driven_slip - tcs_thresh) * 1.15, 0.0, 0.42)
 	tcs_active = _tcs_hold > 0.0
 
 	# 3. Progressive Rally Handbrake engagement + smooth grip recovery & AWD rear decoupling

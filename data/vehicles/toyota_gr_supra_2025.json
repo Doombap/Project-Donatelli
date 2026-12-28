@@ -12,7 +12,7 @@
     "rear_diff_type": "active_lsd",
     "lsd_lock_ratio": 0.55,
     "rear_lsd_lock": 0.62,
-    "tcs_slip_threshold": 0.24
+    "tcs_slip_threshold": 0.20
   },
   "chassis": {
     "curb_weight_kg": 1535.0,
@@ -68,7 +68,7 @@
     "rear_radius_m": 0.338,
     "front_width_m": 0.255,
     "rear_width_m": 0.275,
-    "base_grip": 0.98,
+    "base_grip": 0.99,
     "static_camber_front_deg": -1.4,
     "static_camber_rear_deg": -1.5,
     "toe_front_deg": 0.06,
@@ -78,8 +78,8 @@
     "optimal_psi": 35.0
   },
   "suspension": {
-    "freq_front_hz": 1.58,
-    "freq_rear_hz": 1.62,
+    "freq_front_hz": 1.72,
+    "freq_rear_hz": 1.68,
     "travel_m": 0.22,
     "arb_front_ratio": 0.42,
     "arb_rear_ratio": 0.34,
