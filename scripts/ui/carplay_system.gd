@@ -201,6 +201,7 @@ func _push_tuning_context(vehicle: VehicleController) -> void:
 		"abs_enabled": vehicle.abs_enabled,
 		"tcs_enabled": vehicle.tcs_enabled,
 		"esc_enabled": vehicle.esc_enabled,
+		"speed_steer_enabled": vehicle.speed_steer_enabled,
 		"dccd_lock": cfg.center_dccd_lock,
 		"max_boost_bar": cfg.turbo_max_boost_bar,
 		"brake_bias": cfg.front_brake_bias,
@@ -218,6 +219,8 @@ func _on_tuning_changed(key: String, value: float) -> void:
 			_active_vehicle.tcs_enabled = (value > 0.5)
 		"esc_enabled":
 			_active_vehicle.esc_enabled = (value > 0.5)
+		"speed_steer_enabled":
+			_active_vehicle.speed_steer_enabled = (value > 0.5)
 		"dccd_lock":
 			cfg.center_dccd_lock = clampf(value, 0.0, 1.0)
 		"max_boost_bar":
@@ -342,6 +345,10 @@ func exec_cabin_command(cmd: String) -> void:
 		"esc_toggle":
 			if _active_vehicle != null and is_instance_valid(_active_vehicle):
 				_active_vehicle.esc_enabled = not _active_vehicle.esc_enabled
+				_push_tuning_context(_active_vehicle)
+		"speed_steer_toggle":
+			if _active_vehicle != null and is_instance_valid(_active_vehicle):
+				_active_vehicle.speed_steer_enabled = not _active_vehicle.speed_steer_enabled
 				_push_tuning_context(_active_vehicle)
 
 

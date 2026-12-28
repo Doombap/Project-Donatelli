@@ -73,6 +73,23 @@ func _draw() -> void:
 	_draw_assist_badge(font, Vector2(tx + 44, 122), 38.0, "TCS", bool(_tel.get("tcs_enabled", true)), bool(_tel.get("tcs_active", false)), blink_on, Color(1.0, 0.68, 0.10))
 	_draw_assist_badge(font, Vector2(tx + 88, 122), 62.0, "ESC [V]", bool(_tel.get("esc_enabled", true)), bool(_tel.get("esc_active", false)), blink_on, Color(1.0, 0.32, 0.20))
 
+	# Handbrake status badge + progressive pull bar (OFF / % / LOCKED)
+	var hb_pct := clampf(float(_tel.get("handbrake_pct", 0.0)), 0.0, 1.0)
+	var hb_locked := bool(_tel.get("handbrake_latched", false))
+	var hb_rect := Rect2(Vector2(tx, 143), Vector2(150.0, 16.0))
+	draw_rect(hb_rect, Color(0.14, 0.15, 0.18, 0.65), true)
+	if hb_locked:
+		draw_rect(hb_rect, Color(0.95, 0.22, 0.20, 0.92), true)
+		draw_rect(hb_rect, Color(1.0, 0.85, 0.80), false, 1.1)
+		draw_string(font, Vector2(tx + 6, 155), "HB: LOCKED (100%)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.98, 0.98))
+	elif hb_pct > 0.05:
+		draw_rect(Rect2(Vector2(tx, 143), Vector2(150.0 * hb_pct, 16.0)), Color(0.98, 0.56, 0.14, 0.90), true)
+		draw_rect(hb_rect, Color(0.98, 0.72, 0.28), false, 1.0)
+		draw_string(font, Vector2(tx + 6, 155), "HB: %d%%" % int(round(hb_pct * 100.0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.98, 0.98, 1.0))
+	else:
+		draw_rect(hb_rect, Color(0.28, 0.32, 0.38, 0.55), false, 1.0)
+		draw_string(font, Vector2(tx + 6, 155), "HB: OFF", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.55, 0.60, 0.68))
+
 	# 2. Per-Wheel Telemetry Table & Compression Bars
 	var y := 184.0
 	draw_string(font, Vector2(12, y - 6), "WHL   COMP%     Fz(N)    SLIP_K   ANG(d)  SURF", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.60, 0.72, 0.84))

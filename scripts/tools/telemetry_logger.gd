@@ -2,15 +2,17 @@ class_name TelemetryLogger
 extends Node
 
 ## Live Driving Telemetry + Visual Snapshot Recorder ([F9] Start/Stop).
-## Writes 30 Hz CSV logs + synced 960x540 JPG frames (periodic & event-triggered)
-## to user://telemetry_logs/<car>_<timestamp>/ for combined visual + data analysis.
+## Writes 60 Hz CSV logs (full tire forces Fx/Fy/Fz, wheel omegas, caster assist,
+## handbrake recovery state, yaw acceleration, understeer gradient) + synced
+## 960x540 JPG frames + automatic handling-event timeline in summary.txt.
 
 signal recording_changed(is_recording: bool, file_path: String)
 
-const SAMPLE_INTERVAL := 1.0 / 30.0
-const FRAME_INTERVAL := 0.50
-const EVENT_COOLDOWN := 0.18
+const SAMPLE_INTERVAL := 1.0 / 60.0
+const FRAME_INTERVAL := 0.45
+const EVENT_COOLDOWN := 0.16
 const LOG_DIR := "user://telemetry_logs"
+const MAX_TIMELINE_EVENTS := 40
 
 var is_recording: bool = false
 var current_session_dir: String = ""
@@ -26,6 +28,10 @@ var _frame_accum: float = 0.0
 var _event_cd: float = 0.0
 var _last_frame_name: String = ""
 var _pending_event_reason: String = ""
+var _prev_yaw_rate: float = 0.0
+var _prev_hb_active: bool = false
+var _last_timeline_s: float = -10.0
+var _timeline: Array[String] = []
 var _stats: Dictionary = {}
 
 
@@ -58,10 +64,13 @@ func start_recording() -> void:
 
 	_file.store_line(
 		"time_s,speed_kmh,v_fwd,v_lat,body_slip_deg,rpm,gear,shift_q,throttle,brake,clt_in,clt_eng,kick,boost,"
-		+ "pad_src,pad_lx,pad_lt,pad_rt,steer_raw,steer_in,steer_deg,pitch_deg,roll_deg,g_long,g_lat,yaw_rate_rads,"
-		+ "abs_act,tcs_act,hb_act,"
+		+ "pad_src,pad_lx,pad_lt,pad_rt,steer_raw,steer_in,steer_deg,caster_deg,pitch_deg,roll_deg,"
+		+ "g_long,g_lat,yaw_rate_rads,yaw_acc_rads2,us_deg,"
+		+ "abs_act,tcs_act,hb_act,hb_state,"
 		+ "comp_fl,comp_fr,comp_rl,comp_rr,svel_fl,svel_fr,svel_rl,svel_rr,"
-		+ "fz_fl,fz_fr,fz_rl,fz_rr,sa_fl,sa_fr,sa_rl,sa_rr,sr_fl,sr_fr,sr_rl,sr_rr,"
+		+ "fz_fl,fz_fr,fz_rl,fz_rr,fx_fl,fx_fr,fx_rl,fx_rr,fy_fl,fy_fr,fy_rl,fy_rr,"
+		+ "om_fl,om_fr,om_rl,om_rr,"
+		+ "sa_fl,sa_fr,sa_rl,sa_rr,sr_fl,sr_fr,sr_rl,sr_rr,"
 		+ "grip_fl,grip_fr,grip_rl,grip_rr,temp_fl,temp_fr,temp_rl,temp_rr,"
 		+ "ti_fl,to_fl,ti_fr,to_fr,ti_rl,to_rl,ti_rr,to_rr,tc_fl,tc_fr,tc_rl,tc_rr,"
 		+ "psi_fl,psi_fr,psi_rl,psi_rr,btemp_fl,btemp_fr,btemp_rl,btemp_rr,bfade_fl,bfade_fr,"
@@ -69,18 +78,25 @@ func start_recording() -> void:
 	)
 	_elapsed = 0.0
 	_accum = 0.0
-	_frame_accum = FRAME_INTERVAL # Capture first frame immediately
+	_frame_accum = FRAME_INTERVAL
 	_event_cd = 0.0
 	sample_count = 0
 	frame_count = 0
 	_last_frame_name = ""
 	_pending_event_reason = "start"
+	_prev_yaw_rate = 0.0
+	_prev_hb_active = false
+	_last_timeline_s = -10.0
+	_timeline.clear()
 	_stats = {
 		"car": str(_vehicle.config.display_name) if _vehicle.config else preset_id,
 		"max_speed_kmh": 0.0,
 		"peak_lat_g": 0.0,
 		"peak_long_g": 0.0,
 		"peak_body_slip_deg": 0.0,
+		"peak_yaw_rate": 0.0,
+		"peak_yaw_acc": 0.0,
+		"peak_caster_deg": 0.0,
 		"max_brake_temp_c": 0.0,
 		"max_tire_temp_c": 0.0,
 		"max_tire_psi": 0.0,
@@ -91,6 +107,7 @@ func start_recording() -> void:
 		"bottom_outs": 0,
 		"abs_rows": 0,
 		"tcs_rows": 0,
+		"hb_rows": 0,
 		"kick_rows": 0,
 		"shifts": {},
 	}
@@ -118,10 +135,13 @@ func _write_summary() -> void:
 	if sf == null:
 		return
 	sf.store_line("Session: %s" % _stats.get("car", ""))
-	sf.store_line("Duration: %.2fs | Rows: %d | Screenshots: %d" % [_elapsed, sample_count, frame_count])
+	sf.store_line("Duration: %.2fs | Rows: %d (60Hz) | Screenshots: %d" % [_elapsed, sample_count, frame_count])
 	sf.store_line("Max Speed: %.1f km/h | Peak LatG: %.2f | Peak LongG: %.2f | Peak BodySlip: %.1f deg" % [
 		float(_stats["max_speed_kmh"]), float(_stats["peak_lat_g"]),
 		float(_stats["peak_long_g"]), float(_stats["peak_body_slip_deg"])
+	])
+	sf.store_line("Peak YawRate: %.2f rad/s | Peak YawAcc: %.2f rad/s2 | Peak CasterAssist: %.1f deg" % [
+		float(_stats["peak_yaw_rate"]), float(_stats["peak_yaw_acc"]), float(_stats["peak_caster_deg"])
 	])
 	sf.store_line("Max BrakeTemp: %.0f C | Max TireTemp: %.1f C | Max TirePSI: %.2f" % [
 		float(_stats["max_brake_temp_c"]), float(_stats["max_tire_temp_c"]), float(_stats["max_tire_psi"])
@@ -130,10 +150,16 @@ func _write_summary() -> void:
 		float(_stats["max_oil_c"]), float(_stats["max_clutch_c"]),
 		float(_stats["max_ic_c"]), float(_stats["max_arb_n"])
 	])
-	sf.store_line("Events: BottomOuts=%d | ABS=%d | TCS=%d | ClutchKick=%d | Shifts=%s" % [
+	sf.store_line("Events: BottomOuts=%d | ABS=%d | TCS=%d | Handbrake=%d | ClutchKick=%d | Shifts=%s" % [
 		int(_stats["bottom_outs"]), int(_stats["abs_rows"]),
-		int(_stats["tcs_rows"]), int(_stats["kick_rows"]), str(_stats["shifts"])
+		int(_stats["tcs_rows"]), int(_stats["hb_rows"]),
+		int(_stats["kick_rows"]), str(_stats["shifts"])
 	])
+	if not _timeline.is_empty():
+		sf.store_line("")
+		sf.store_line("=== HANDLING TIMELINE ===")
+		for line in _timeline:
+			sf.store_line(line)
 	sf.close()
 
 
@@ -213,18 +239,29 @@ func _capture_frame(reason: String) -> void:
 	)
 
 
+func _log_timeline(tag: String, spd: float, slip_deg: float, yaw_r: float, yaw_a: float, caster_deg: float, hb_st: float, us_deg: float) -> void:
+	if _timeline.size() >= MAX_TIMELINE_EVENTS:
+		return
+	if (_elapsed - _last_timeline_s) < 0.35 and tag != "HB_PULL" and tag != "HB_REL":
+		return
+	_last_timeline_s = _elapsed
+	_timeline.append("t=%06.2fs | %-8s | spd=%5.1f | slip=%+5.1fd | yaw=%+5.2f (acc=%+5.1f) | caster=%+4.1fd | hb=%.2f | US=%+4.1fd | %s" % [
+		_elapsed, tag, spd, slip_deg, yaw_r, yaw_a, caster_deg, hb_st, us_deg, _last_frame_name
+	])
+
+
 func _physics_process(dt: float) -> void:
 	if not is_recording or _file == null or _vehicle == null or not is_instance_valid(_vehicle):
 		return
 	_elapsed += dt
-	# Catch single-tick drivetrain shift events at full 120 Hz before 30 Hz downsampling
 	if _pending_event_reason == "" and _event_cd <= 0.0 and _vehicle.drivetrain != null:
 		if _vehicle.drivetrain.shift_finish_event:
 			_pending_event_reason = "shift"
 	_accum += dt
 	if _accum < SAMPLE_INTERVAL:
 		return
-	_accum -= SAMPLE_INTERVAL
+	var sample_dt := _accum
+	_accum = 0.0
 
 	var tel := _vehicle.get_telemetry()
 	var ws: Array = tel.get("wheels", [])
@@ -234,14 +271,26 @@ func _physics_process(dt: float) -> void:
 	var local_vel := _vehicle.global_transform.basis.inverse() * _vehicle.linear_velocity
 	var v_fwd := -local_vel.z
 	var v_lat := local_vel.x
+	var speed_kmh := float(tel.get("speed_kmh", 0.0))
 	var body_slip_deg := rad_to_deg(atan2(v_lat, maxf(absf(v_fwd), 1.5))) if _vehicle.linear_velocity.length() > 1.5 else 0.0
 	var pitch_deg := rad_to_deg(asin(clampf((-_vehicle.global_transform.basis.z).y, -1.0, 1.0)))
 	var roll_deg := rad_to_deg(asin(clampf(_vehicle.global_transform.basis.x.y, -1.0, 1.0)))
 	var steer_deg := rad_to_deg(_vehicle.wheels[0].steer_angle) if _vehicle.wheels.size() > 0 else 0.0
+	var caster_deg := rad_to_deg(_vehicle._caster_steer_rad)
 	var yaw_rate := _vehicle.angular_velocity.y
+	var yaw_acc := (yaw_rate - _prev_yaw_rate) / maxf(sample_dt, 0.004)
+	_prev_yaw_rate = yaw_rate
+
 	var g_lat := float(tel.get("g_lat", 0.0))
 	var brk := float(tel.get("brake", 0.0))
 	var clt_in := float(tel.get("clutch", 0.0))
+	var hb_act := bool(tel.get("handbrake", false))
+	var hb_state := _vehicle._handbrake_state
+
+	# Understeer gradient: positive = front sliding more (understeer), negative = rear sliding more (oversteer)
+	var avg_front_sa := (absf(float(ws[0]["slip_angle_deg"])) + absf(float(ws[1]["slip_angle_deg"]))) * 0.5
+	var avg_rear_sa := (absf(float(ws[2]["slip_angle_deg"])) + absf(float(ws[3]["slip_angle_deg"]))) * 0.5
+	var us_deg := avg_front_sa - avg_rear_sa
 
 	# Read raw gamepad state directly from active input manager / joypad
 	var pad_src := "KB"
@@ -258,6 +307,21 @@ func _physics_process(dt: float) -> void:
 			pad_lt = Input.get_joy_axis(pid, JOY_AXIS_TRIGGER_LEFT)
 			pad_rt = Input.get_joy_axis(pid, JOY_AXIS_TRIGGER_RIGHT)
 
+	# Detect handbrake pull/release transitions & handling anomalies for timeline
+	if hb_act and not _prev_hb_active:
+		_log_timeline("HB_PULL", speed_kmh, body_slip_deg, yaw_rate, yaw_acc, caster_deg, hb_state, us_deg)
+	elif not hb_act and _prev_hb_active:
+		_log_timeline("HB_REL", speed_kmh, body_slip_deg, yaw_rate, yaw_acc, caster_deg, hb_state, us_deg)
+	_prev_hb_active = hb_act
+
+	if speed_kmh > 15.0:
+		if absf(yaw_acc) > 6.5:
+			_log_timeline("SNAP_YAW", speed_kmh, body_slip_deg, yaw_rate, yaw_acc, caster_deg, hb_state, us_deg)
+		elif absf(body_slip_deg) > 28.0:
+			_log_timeline("SPIN", speed_kmh, body_slip_deg, yaw_rate, yaw_acc, caster_deg, hb_state, us_deg)
+		elif us_deg > 7.5 and absf(g_lat) > 0.45:
+			_log_timeline("UNDERSTR", speed_kmh, body_slip_deg, yaw_rate, yaw_acc, caster_deg, hb_state, us_deg)
+
 	# Flag key driving events for fast visual snapshot capture
 	if _pending_event_reason == "" and _event_cd <= 0.0:
 		var grounded_cnt := 0
@@ -268,6 +332,10 @@ func _physics_process(dt: float) -> void:
 		var max_sa := maxf(maxf(absf(float(ws[0]["slip_angle_deg"])), absf(float(ws[1]["slip_angle_deg"]))), maxf(absf(float(ws[2]["slip_angle_deg"])), absf(float(ws[3]["slip_angle_deg"]))))
 		if grounded_cnt < 3:
 			_pending_event_reason = "air"
+		elif hb_act or hb_state > 0.20:
+			_pending_event_reason = "hb"
+		elif absf(body_slip_deg) > 22.0 or absf(yaw_acc) > 6.0:
+			_pending_event_reason = "spin"
 		elif max_comp >= 0.96:
 			_pending_event_reason = "bump"
 		elif bool(tel.get("abs_active", false)):
@@ -279,9 +347,14 @@ func _physics_process(dt: float) -> void:
 		elif absf(g_lat) > 0.38 or max_sa > 10.0:
 			_pending_event_reason = "corner"
 
+	var w0 := _vehicle.wheels[0]
+	var w1 := _vehicle.wheels[1]
+	var w2 := _vehicle.wheels[2]
+	var w3 := _vehicle.wheels[3]
+
 	var row := "%.3f,%.2f,%.2f,%.2f,%.2f,%.0f,%s,%s,%.3f,%.3f,%.3f,%.3f,%.3f,%.2f," % [
 		_elapsed,
-		float(tel.get("speed_kmh", 0.0)),
+		speed_kmh,
 		v_fwd,
 		v_lat,
 		body_slip_deg,
@@ -295,7 +368,7 @@ func _physics_process(dt: float) -> void:
 		_vehicle.drivetrain.clutch_kick_boost if _vehicle.drivetrain != null else 0.0,
 		float(tel.get("boost_bar", 0.0)),
 	]
-	row += "%s,%.3f,%.3f,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f," % [
+	row += "%s,%.3f,%.3f,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f,%.2f,%.2f," % [
 		pad_src,
 		pad_lx,
 		pad_lt,
@@ -303,20 +376,27 @@ func _physics_process(dt: float) -> void:
 		steer_raw,
 		float(tel.get("steer", 0.0)),
 		steer_deg,
+		caster_deg,
 		pitch_deg,
 		roll_deg,
 		float(tel.get("g_long", 0.0)),
 		g_lat,
 		yaw_rate,
+		yaw_acc,
+		us_deg,
 	]
-	row += "%d,%d,%d," % [
+	row += "%d,%d,%d,%.3f," % [
 		1 if bool(tel.get("abs_active", false)) else 0,
 		1 if bool(tel.get("tcs_active", false)) else 0,
-		1 if bool(tel.get("handbrake", false)) else 0,
+		1 if hb_act else 0,
+		hb_state,
 	]
 	row += "%.3f,%.3f,%.3f,%.3f," % [float(ws[0]["comp_pct"]), float(ws[1]["comp_pct"]), float(ws[2]["comp_pct"]), float(ws[3]["comp_pct"])]
-	row += "%.3f,%.3f,%.3f,%.3f," % [_vehicle.wheels[0].compression_vel, _vehicle.wheels[1].compression_vel, _vehicle.wheels[2].compression_vel, _vehicle.wheels[3].compression_vel]
+	row += "%.3f,%.3f,%.3f,%.3f," % [w0.compression_vel, w1.compression_vel, w2.compression_vel, w3.compression_vel]
 	row += "%.0f,%.0f,%.0f,%.0f," % [float(ws[0]["fz"]), float(ws[1]["fz"]), float(ws[2]["fz"]), float(ws[3]["fz"])]
+	row += "%.0f,%.0f,%.0f,%.0f," % [w0.last_tire_output.force_long, w1.last_tire_output.force_long, w2.last_tire_output.force_long, w3.last_tire_output.force_long]
+	row += "%.0f,%.0f,%.0f,%.0f," % [w0.last_tire_output.force_lat, w1.last_tire_output.force_lat, w2.last_tire_output.force_lat, w3.last_tire_output.force_lat]
+	row += "%.1f,%.1f,%.1f,%.1f," % [w0.angular_velocity, w1.angular_velocity, w2.angular_velocity, w3.angular_velocity]
 	row += "%.2f,%.2f,%.2f,%.2f," % [float(ws[0]["slip_angle_deg"]), float(ws[1]["slip_angle_deg"]), float(ws[2]["slip_angle_deg"]), float(ws[3]["slip_angle_deg"])]
 	row += "%.3f,%.3f,%.3f,%.3f," % [float(ws[0]["slip_ratio"]), float(ws[1]["slip_ratio"]), float(ws[2]["slip_ratio"]), float(ws[3]["slip_ratio"])]
 	row += "%.3f,%.3f,%.3f,%.3f," % [float(ws[0]["grip_util"]), float(ws[1]["grip_util"]), float(ws[2]["grip_util"]), float(ws[3]["grip_util"])]
@@ -358,10 +438,13 @@ func _physics_process(dt: float) -> void:
 	sample_count += 1
 
 	# Track live session summary metrics
-	_stats["max_speed_kmh"] = maxf(float(_stats["max_speed_kmh"]), float(tel.get("speed_kmh", 0.0)))
+	_stats["max_speed_kmh"] = maxf(float(_stats["max_speed_kmh"]), speed_kmh)
 	_stats["peak_lat_g"] = maxf(float(_stats["peak_lat_g"]), absf(g_lat))
 	_stats["peak_long_g"] = maxf(float(_stats["peak_long_g"]), absf(float(tel.get("g_long", 0.0))))
 	_stats["peak_body_slip_deg"] = maxf(float(_stats["peak_body_slip_deg"]), absf(body_slip_deg))
+	_stats["peak_yaw_rate"] = maxf(float(_stats["peak_yaw_rate"]), absf(yaw_rate))
+	_stats["peak_yaw_acc"] = maxf(float(_stats["peak_yaw_acc"]), absf(yaw_acc))
+	_stats["peak_caster_deg"] = maxf(float(_stats["peak_caster_deg"]), absf(caster_deg))
 	_stats["max_oil_c"] = maxf(float(_stats["max_oil_c"]), float(tel.get("oil_temp_c", 82.0)))
 	_stats["max_clutch_c"] = maxf(float(_stats["max_clutch_c"]), float(tel.get("clutch_temp_c", 55.0)))
 	_stats["max_ic_c"] = maxf(float(_stats["max_ic_c"]), float(tel.get("ic_temp_c", 35.0)))
@@ -370,6 +453,8 @@ func _physics_process(dt: float) -> void:
 		_stats["abs_rows"] = int(_stats["abs_rows"]) + 1
 	if bool(tel.get("tcs_active", false)):
 		_stats["tcs_rows"] = int(_stats["tcs_rows"]) + 1
+	if hb_act:
+		_stats["hb_rows"] = int(_stats["hb_rows"]) + 1
 	if _vehicle.drivetrain != null and _vehicle.drivetrain.clutch_kick_boost > 0.05:
 		_stats["kick_rows"] = int(_stats["kick_rows"]) + 1
 	var sq := str(tel.get("shift_quality", ""))

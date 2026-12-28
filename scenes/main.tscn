@@ -157,3 +157,102 @@ lanes = Array[int]([2, 4, 4, 2])
 prior_mag = 49.79922
 next_mag = 49.79922
 prior_pt_init = NodePath("../RP_013")
+
+[node name="Road_DriftCircuit" type="Node3D" parent="RoadManager" unique_id=1800000900]
+script = ExtResource("3_tefeu")
+density = 2.0
+edge_containers = Array[NodePath]([])
+edge_rp_targets = Array[NodePath]([])
+edge_rp_target_dirs = Array[int]([])
+edge_rp_locals = Array[NodePath]([])
+edge_rp_local_dirs = Array[int]([])
+
+[node name="DP_01" type="Node3D" parent="RoadManager/Road_DriftCircuit" unique_id=1800001000]
+transform = Transform3D(0.978216, 0, 0.207591, 0, 1, 0, -0.207591, 0, 0.978216, -60, 0.06, 55)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 10.046
+next_mag = 25.5
+prior_pt_init = NodePath("../DP_09")
+next_pt_init = NodePath("../DP_02")
+
+[node name="DP_02" type="Node3D" parent="RoadManager/Road_DriftCircuit" unique_id=1800001137]
+transform = Transform3D(0.92388, 0, -0.382683, 0, 1, 0, 0.382683, 0, 0.92388, -60, 0.06, 130)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 25.5
+next_mag = 19.233
+prior_pt_init = NodePath("../DP_01")
+next_pt_init = NodePath("../DP_03")
+
+[node name="DP_03" type="Node3D" parent="RoadManager/Road_DriftCircuit" unique_id=1800001274]
+transform = Transform3D(0.346946, 0, -0.937885, 0, 1, 0, 0.937885, 0, 0.346946, -100, 0.06, 170)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 19.233
+next_mag = 22.165
+prior_pt_init = NodePath("../DP_02")
+next_pt_init = NodePath("../DP_04")
+
+[node name="DP_04" type="Node3D" parent="RoadManager/Road_DriftCircuit" unique_id=1800001411]
+transform = Transform3D(-0.393829, 0, -0.919184, 0, 1, 0, 0.919184, 0, -0.393829, -165, 0.06, 165)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 22.165
+next_mag = 22.871
+prior_pt_init = NodePath("../DP_03")
+next_pt_init = NodePath("../DP_05")
+
+[node name="DP_05" type="Node3D" parent="RoadManager/Road_DriftCircuit" unique_id=1800001548]
+transform = Transform3D(-0.956365, 0, -0.292176, 0, 1, 0, 0.292176, 0, -0.956365, -215, 0.06, 120)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 22.871
+next_mag = 21.028
+prior_pt_init = NodePath("../DP_04")
+next_pt_init = NodePath("../DP_06")
+
+[node name="DP_06" type="Node3D" parent="RoadManager/Road_DriftCircuit" unique_id=1800001685]
+transform = Transform3D(-0.326301, 0, 0.945266, 0, 1, 0, -0.945266, 0, -0.326301, -200, 0.06, 60)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 21.028
+next_mag = 19.383
+prior_pt_init = NodePath("../DP_05")
+next_pt_init = NodePath("../DP_07")
+
+[node name="DP_07" type="Node3D" parent="RoadManager/Road_DriftCircuit" unique_id=1800001822]
+transform = Transform3D(-0.140017, 0, 0.990149, 0, 1, 0, -0.990149, 0, -0.140017, -155, 0.06, 95)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 19.383
+next_mag = 23.122
+prior_pt_init = NodePath("../DP_06")
+next_pt_init = NodePath("../DP_08")
+
+[node name="DP_08" type="Node3D" parent="RoadManager/Road_DriftCircuit" unique_id=1800001959]
+transform = Transform3D(-0.570466, 0, 0.821321, 0, 1, 0, -0.821321, 0, -0.570466, -115, 0.06, 40)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 23.122
+next_mag = 15.179
+prior_pt_init = NodePath("../DP_07")
+next_pt_init = NodePath("../DP_09")
+
+[node name="DP_09" type="Node3D" parent="RoadManager/Road_DriftCircuit" unique_id=1800002096]
+transform = Transform3D(0.426132, 0, 0.904661, 0, 1, 0, -0.904661, 0, 0.426132, -72, 0.06, 28)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 15.179
+next_mag = 10.046
+prior_pt_init = NodePath("../DP_08")
+next_pt_init = NodePath("../DP_01")

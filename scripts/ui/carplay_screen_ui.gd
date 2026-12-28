@@ -131,6 +131,7 @@ var _peak_g: float = 0.0
 var _set_bridge_lbl: Label
 var _set_bright_val: Label
 var _set_bright_slider: HSlider
+var _set_speed_steer_btn: Button
 
 var _bridge_available: bool = false
 var _fallback_art: ImageTexture
@@ -377,6 +378,11 @@ func set_tuning_context(info: Dictionary) -> void:
 		_tune_grid.visible = _tuning_supported
 	if _tune_reset_btn:
 		_tune_reset_btn.visible = _tuning_supported
+
+	if _set_speed_steer_btn:
+		_tune_syncing = true
+		_update_toggle_btn(_set_speed_steer_btn, "Hıza Duyarlı Direksiyon", bool(info.get("speed_steer_enabled", true)))
+		_tune_syncing = false
 
 	if not _tuning_supported:
 		return
@@ -1518,6 +1524,12 @@ func _build_settings_app(parent: Control) -> Control:
 	_set_bridge_lbl.text = "SMTC & Pencere Yakalama Köprüsü:  Kontrol ediliyor..."
 	_set_bridge_lbl.add_theme_font_size_override("font_size", 18)
 	vb.add_child(_set_bridge_lbl)
+
+	_set_speed_steer_btn = _make_toggle_btn("Hıza Duyarlı Direksiyon", func():
+		_emit_toggle("speed_steer_enabled", _set_speed_steer_btn, "Hıza Duyarlı Direksiyon")
+	)
+	_set_speed_steer_btn.custom_minimum_size = Vector2(380, 54)
+	vb.add_child(_set_speed_steer_btn)
 
 	var close_btn := Button.new()
 	close_btn.text = "Floating Pencereyi Kapat (F7 / ESC)"

@@ -325,8 +325,9 @@ func update_tire_and_drive(
 	var brake_sign := signf(angular_velocity) if absf(angular_velocity) > 0.05 else signf(v_long)
 	var applied_t := drive_torque - brake_sign * total_brake
 
-	# Pure free-rolling undriven wheels track ground speed cleanly (prevents -3000 N fake parasitic brake drag on FWD/RWD!)
-	if absf(drive_torque) < 0.5 and total_brake < 0.5 and handbrake_torque < 0.5:
+	# Pure free-rolling undriven wheels track ground speed cleanly once near free_omega
+	# (prevents 0 -> 68 rad/s single-tick teleport when releasing a locked handbrake!)
+	if absf(drive_torque) < 0.5 and total_brake < 0.5 and handbrake_torque < 0.5 and absf(angular_velocity - free_omega) < 4.5:
 		angular_velocity = free_omega
 		_patch_omega = free_omega
 	# True mechanical handbrake lock: rear wheels lock cleanly at 0 rad/s (zero sign-flip oscillation!)
@@ -392,8 +393,9 @@ func update_tire_and_drive(
 	# 2. Compute Brush tire forces in-place (zero per-tick heap allocation)
 	# Rear axle carries natural positive understeer stability (+14% cornering stiffness, +6% lateral grip
 	# when handbrake is released) so cars straighten cleanly instead of infinitely sliding sideways!
-	var axle_lat_stiff := tire_stiffness_lat * (1.0 if is_front else 1.14)
-	var axle_lat_grip := lateral_grip_mult * (1.0 if is_front else (1.06 if lateral_grip_mult > 0.9 else 1.0))
+	var axle_lat_stiff := tire_stiffness_lat * (1.0 if is_front else 1.06)
+	var rear_bonus := lerpf(1.0, 1.06, clampf((lateral_grip_mult - 0.70) / 0.30, 0.0, 1.0))
+	var axle_lat_grip := lateral_grip_mult * (1.0 if is_front else rear_bonus)
 	var tire_out := BrushTireModel.compute_forces(
 		normal_load,
 		v_long,

@@ -16,8 +16,9 @@ const SLICES: Array[Dictionary] = [
 	{"cmd": "camera_cycle",     "label": "Kamera",      "short": "CAM",  "color": Color(0.24, 0.78, 0.72)},
 	{"cmd": "abs_toggle",       "label": "ABS",         "short": "ABS",  "color": Color(0.95, 0.62, 0.16)},
 	{"cmd": "tcs_toggle",       "label": "TCS",         "short": "TCS",  "color": Color(0.18, 0.78, 0.46)},
-	{"cmd": "esc_toggle",       "label": "ESC",         "short": "ESC",  "color": Color(0.90, 0.34, 0.28)},
-	{"cmd": "media_prev",       "label": "Önceki",      "short": "<<",   "color": Color(0.46, 0.42, 0.92)},
+	{"cmd": "esc_toggle",         "label": "ESC",         "short": "ESC",  "color": Color(0.90, 0.34, 0.28)},
+	{"cmd": "speed_steer_toggle", "label": "Hız Direk.",  "short": "SPD",  "color": Color(0.32, 0.72, 0.98)},
+	{"cmd": "media_prev",         "label": "Önceki",      "short": "<<",   "color": Color(0.46, 0.42, 0.92)},
 ]
 
 var _active: bool = false

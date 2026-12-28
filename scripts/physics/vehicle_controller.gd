@@ -30,11 +30,19 @@ var drivetrain: VehicleDrivetrain
 var wheels: Array[VehicleWheel] = [] ## [FL, FR, RL, RR]
 var _handbrake_state: float = 0.0 ## Smoothed 0..1 handbrake engagement / grip recovery state
 var _caster_steer_rad: float = 0.0 ## Damped passive caster self-aligning rack angle
+var _hb_prev_raw: bool = false
+var _hb_tap_count: int = 0
+var _hb_tap_window: float = 0.0
+var _hb_flick_timer: float = 0.0
+var _hb_hold_full_time: float = 0.0
+var _hb_latched: bool = false
+var _hb_ignore_until_release: bool = false
 
 # Assists & state (ESC off by default so true FWD/RWD/AWD handling shines through; toggle with [V])
 var abs_enabled: bool = true
 var tcs_enabled: bool = true
 var esc_enabled: bool = false
+var speed_steer_enabled: bool = false
 var abs_active: bool = false
 var tcs_active: bool = false
 var esc_active: bool = false
@@ -155,11 +163,12 @@ func load_vehicle(preset_key: String) -> void:
 	# Per-car steering rack speed (22B 13:1 quick rack feels crisper than taller racks)
 	var rack_ratio := clampf(15.0 / maxf(config.steering_ratio, 10.0), 0.85, 1.35)
 	input_mgr.stick_deadzone = 0.08
-	input_mgr.steer_gamma = 1.32
-	input_mgr.speed_steer_min_scale = 0.14
+	input_mgr.steer_sensitivity = 0.82
+	input_mgr.steer_gamma = 1.48
+	input_mgr.speed_steer_min_scale = 1.0
 	input_mgr.speed_steer_max_kmh = 185.0
-	input_mgr.steer_smoothing = 5.2 * rack_ratio
-	input_mgr.steer_return_smoothing = 7.4 * rack_ratio
+	input_mgr.steer_smoothing = 4.4 * rack_ratio
+	input_mgr.steer_return_smoothing = 6.2 * rack_ratio
 
 
 func _build_chassis_collider() -> void:
@@ -653,9 +662,9 @@ func _physics_process(dt: float) -> void:
 			tcs_cut = clampf((max_driven_slip - (tcs_thresh - 0.02)) * 0.75, 0.0, 0.28)
 	tcs_active = _tcs_hold > 0.0
 
-	# 3. Rally Handbrake engagement + smooth grip recovery & AWD rear decoupling
-	if input_handbrake > 0.5:
-		_handbrake_state = move_toward(_handbrake_state, 1.0, dt * handbrake_engage_rate)
+	# 3. Progressive Rally Handbrake engagement + smooth grip recovery & AWD rear decoupling
+	if input_handbrake > 0.05:
+		_handbrake_state = move_toward(_handbrake_state, clampf(input_handbrake, 0.0, 1.0), dt * handbrake_engage_rate)
 	else:
 		var rec_rate := 1.0 / maxf(handbrake_recovery_time_s, 0.08)
 		_handbrake_state = move_toward(_handbrake_state, 0.0, dt * rec_rate)
@@ -690,8 +699,8 @@ func _physics_process(dt: float) -> void:
 
 	var front_brake_t := eff_brake * config.max_brake_torque_nm * config.front_brake_bias
 	var rear_brake_t := eff_brake * config.max_brake_torque_nm * (1.0 - config.front_brake_bias)
-	# Mechanical handbrake caliper releases immediately when dropped; _handbrake_state smooths only rear lateral grip recovery
-	var hb_torque := (input_handbrake * config.max_brake_torque_nm * handbrake_rear_brake_torque_mult) if input_handbrake > 0.5 else 0.0
+	# Progressive & latching handbrake caliper torque; _handbrake_state smooths rear lateral grip recovery
+	var hb_torque := (input_handbrake * config.max_brake_torque_nm * handbrake_rear_brake_torque_mult) if input_handbrake > 0.05 else 0.0
 	var rear_lat_grip_mult := lerpf(1.0, handbrake_rear_lat_grip_mult, _handbrake_state)
 
 	_abs_hold = maxf(0.0, _abs_hold - dt)
@@ -707,33 +716,36 @@ func _physics_process(dt: float) -> void:
 				brake_per_wheel[i] *= pulse
 	abs_active = _abs_hold > 0.0
 
-	# 5. Speed-sensitive realistic Ackermann steering (hands-off returns cleanly to 0 deg!)
-	# Low speed (<55 km/h) keeps full lock for drifting/tight turns; above 55 km/h trims smoothly (~6 deg at 120 km/h)
+	# 5. Speed-sensitive Ackermann steering (toggleable in CarPlay Settings for 1:1 direct AMS2-style rack!)
 	var speed_kmh_steer := speed_mps * 3.6
 	var speed_steer_mult := 1.0
 	if input_mgr != null:
-		speed_steer_mult = lerpf(1.0, 0.42, clampf((speed_kmh_steer - 55.0) / 130.0, 0.0, 1.0))
-	else:
-		speed_steer_mult = 1.0 / (1.0 + pow(maxf(speed_kmh_steer - 18.0, 0.0) / 48.0, 1.40))
-		speed_steer_mult = clampf(speed_steer_mult, 0.14, 1.0)
+		input_mgr.speed_steer_min_scale = 0.45 if speed_steer_enabled else 1.0
+	if speed_steer_enabled:
+		if input_mgr != null:
+			speed_steer_mult = lerpf(1.0, 0.38, clampf((speed_kmh_steer - 28.0) / 140.0, 0.0, 1.0))
+		else:
+			speed_steer_mult = 1.0 / (1.0 + pow(maxf(speed_kmh_steer - 18.0, 0.0) / 48.0, 1.40))
+			speed_steer_mult = clampf(speed_steer_mult, 0.14, 1.0)
 	var max_steer_rad := deg_to_rad(config.max_steer_deg) * speed_steer_mult
 	var steer_rad := input_steer * max_steer_rad
 
-	# Damped mechanical caster trail self-alignment (rate-limited steering rack, zero instant snap!)
+	# Damped mechanical caster trail self-alignment (capped to ~13 deg, blends smoothly after handbrake release)
 	var target_caster := 0.0
-	var max_caster := maxf(max_steer_rad, deg_to_rad(config.max_steer_deg) * 0.85)
-	if gamepad_countersteer_assist and not handbrake_active and speed_mps > 5.0 and forward_speed > 2.0:
+	var max_caster := minf(maxf(max_steer_rad, deg_to_rad(10.0)), deg_to_rad(13.0))
+	var hb_clear_w := clampf(1.0 - _handbrake_state * 1.15, 0.0, 1.0)
+	if gamepad_countersteer_assist and hb_clear_w > 0.05 and speed_mps > 5.0 and forward_speed > 2.0:
 		var slip_rad := atan2(local_vel.x, maxf(forward_speed, 1.0))
 		var slip_deg := absf(rad_to_deg(slip_rad))
-		if slip_deg > 6.5 and absf(input_steer) < 0.40:
+		if slip_deg > 7.5 and absf(input_steer) < 0.40:
 			var hands_off_w := pow(1.0 - clampf(absf(input_steer) / 0.40, 0.0, 1.0), 1.6)
-			var slip_w := clampf((slip_deg - 6.5) / 14.0, 0.0, 1.0)
-			# Align toward velocity vector with yaw-rate damping so recovery settles smoothly without pendulum snap
-			var desired_align := -slip_rad * 1.0 - angular_velocity.y * 0.08
-			target_caster = clampf(desired_align, -max_caster, max_caster) * hands_off_w * slip_w
-	var rack_rate := 3.6 if absf(target_caster) > absf(_caster_steer_rad) else 4.2
+			var slip_w := clampf((slip_deg - 7.5) / 16.0, 0.0, 1.0)
+			# Gentle velocity-vector alignment with yaw-rate damping (eliminates 30+ deg pendulum snap!)
+			var desired_align := -slip_rad * 0.62 - angular_velocity.y * 0.12
+			target_caster = clampf(desired_align, -max_caster, max_caster) * hands_off_w * slip_w * hb_clear_w
+	var rack_rate := 2.0 if absf(target_caster) > absf(_caster_steer_rad) else 2.8
 	_caster_steer_rad = move_toward(_caster_steer_rad, target_caster, dt * rack_rate)
-	steer_rad = clampf(steer_rad + _caster_steer_rad, -max_caster, max_caster)
+	steer_rad = clampf(steer_rad + _caster_steer_rad, -max_steer_rad, max_steer_rad)
 
 	# Subtle pneumatic-trail self-aligning feel while actively steering
 	if not handbrake_active and absf(input_steer) > 0.05 and speed_mps > 8.0 and absf(forward_speed) > 5.0:
@@ -851,8 +863,7 @@ func _read_player_inputs(dt: float) -> void:
 		input_brake = move_toward(input_brake, input_mgr.brake, dt * 14.0)
 		var clt_rate := 26.0 if input_mgr.clutch > input_clutch else 18.0
 		input_clutch = move_toward(input_clutch, input_mgr.clutch, dt * clt_rate)
-		input_handbrake = 1.0 if input_mgr.handbrake else 0.0
-		handbrake_active = input_mgr.handbrake
+		_update_handbrake_gesture(input_mgr.handbrake, dt)
 		return
 
 	# Fallback if input_mgr is absent: smooth keyboard ramp vs analog gamepad
@@ -861,8 +872,7 @@ func _read_player_inputs(dt: float) -> void:
 	var raw_steer := Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
 	var raw_clutch := Input.get_action_strength("clutch") if InputMap.has_action("clutch") else 0.0
 	input_clutch = move_toward(input_clutch, raw_clutch, dt * (26.0 if raw_clutch > input_clutch else 18.0))
-	input_handbrake = 1.0 if Input.is_action_pressed("handbrake") else 0.0
-	handbrake_active = input_handbrake > 0.5
+	_update_handbrake_gesture(Input.is_action_pressed("handbrake"), dt)
 	var steer_rate := lerpf(5.5, 2.6, clampf(speed_kmh / 180.0, 0.0, 1.0))
 	var return_rate := lerpf(7.5, 4.5, clampf(speed_kmh / 180.0, 0.0, 1.0))
 	if absf(raw_steer) > 0.01:
@@ -872,6 +882,69 @@ func _read_player_inputs(dt: float) -> void:
 
 	input_throttle = move_toward(input_throttle, raw_throttle, dt * 8.0)
 	input_brake = move_toward(input_brake, raw_brake, dt * 10.0)
+
+
+func _update_handbrake_gesture(raw_pressed: bool, dt: float) -> void:
+	## Multi-gesture Rally + Parking Handbrake:
+	## - Hold: progressive pull 0 -> 1 (~0.57s); holding at 1.0 for >= 1.35s latches ON
+	## - 2x tap: instant 1.0 full yank & auto-release (~0.24s)
+	## - 1x tap while latched: releases latch cleanly back to 0.0
+	var just_pressed := raw_pressed and not _hb_prev_raw
+	_hb_prev_raw = raw_pressed
+
+	if _hb_tap_window > 0.0:
+		_hb_tap_window = maxf(0.0, _hb_tap_window - dt)
+		if _hb_tap_window <= 0.0:
+			_hb_tap_count = 0
+
+	if _hb_latched:
+		if just_pressed:
+			_hb_latched = false
+			_hb_tap_count = 0
+			_hb_tap_window = 0.0
+			_hb_flick_timer = 0.0
+			_hb_hold_full_time = 0.0
+			_hb_ignore_until_release = true
+			input_handbrake = move_toward(input_handbrake, 0.0, dt * 8.0)
+		else:
+			input_handbrake = 1.0
+		handbrake_active = input_handbrake > 0.20 or _hb_latched
+		return
+
+	if _hb_ignore_until_release:
+		input_handbrake = move_toward(input_handbrake, 0.0, dt * 8.0)
+		if not raw_pressed:
+			_hb_ignore_until_release = false
+		handbrake_active = input_handbrake > 0.20
+		return
+
+	if just_pressed:
+		_hb_tap_count += 1
+		_hb_tap_window = 0.36
+		if _hb_tap_count >= 2:
+			_hb_flick_timer = 0.24
+			_hb_tap_count = 0
+			_hb_tap_window = 0.0
+			input_handbrake = 1.0
+
+	if _hb_flick_timer > 0.0:
+		_hb_flick_timer = maxf(0.0, _hb_flick_timer - dt)
+		input_handbrake = 1.0
+	elif raw_pressed:
+		input_handbrake = move_toward(input_handbrake, 1.0, dt * 1.75)
+		if input_handbrake >= 0.99:
+			_hb_hold_full_time += dt
+			if _hb_hold_full_time >= 1.35:
+				_hb_latched = true
+				_hb_tap_count = 0
+				_hb_tap_window = 0.0
+		else:
+			_hb_hold_full_time = 0.0
+	else:
+		_hb_hold_full_time = 0.0
+		input_handbrake = move_toward(input_handbrake, 0.0, dt * 6.5)
+
+	handbrake_active = input_handbrake > 0.20 or _hb_latched
 
 
 func _update_steering_wheel_visual(steer_norm: float) -> void:
@@ -1029,6 +1102,8 @@ func get_telemetry() -> Dictionary:
 		"esc_enabled": esc_enabled,
 		"esc_active": esc_active,
 		"handbrake": handbrake_active,
+		"handbrake_latched": _hb_latched,
+		"handbrake_pct": input_handbrake,
 		"headlights": headlights_on,
 		"vtec": drivetrain.vtec_active,
 		"boost_bar": drivetrain.turbo_boost_bar,
