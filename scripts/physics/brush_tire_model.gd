@@ -81,10 +81,10 @@ static func compute_forces(
 	var c_x := stiffness_long * surface.slip_stiffness_multiplier * stiff_t * normal_load
 	var c_y := stiffness_lat * 1.35 * surface.slip_stiffness_multiplier * stiff_t * normal_load
 	var lat_mult := clampf(lateral_grip_mult * camber_grip_mult, 0.15, 1.12)
-	# Real pneumatic tires have ~1.26x higher peak longitudinal traction than lateral skidpad grip
-	var f_max_long := maxf(mu_peak * 1.26 * normal_load, 1.0)
+	# Real street pneumatic tires have ~1.10x higher peak longitudinal traction than lateral skidpad grip
+	var f_max_long := maxf(mu_peak * 1.10 * normal_load, 1.0)
 	var f_max_lat := maxf(mu_peak * normal_load * lat_mult, 1.0)
-	var f_slide_long := mu_slide * 1.22 * normal_load
+	var f_slide_long := mu_slide * 1.06 * normal_load
 	var f_slide_lat := mu_slide * normal_load * lat_mult
 
 	# Normalized theoretical slip vector inside the Friction Ellipse (handles handbrake naturally)

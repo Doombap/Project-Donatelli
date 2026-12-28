@@ -212,37 +212,22 @@ func step(
 	var driven_omega := front_avg_omega * config.front_torque_split + rear_avg_omega * config.rear_torque_split
 
 	var wheel_rpm := absf(driven_omega * total_ratio) * (60.0 / TAU)
-	var pedal_engage := clampf(1.0 - driver_clutch * 1.18, 0.0, 1.0)
-	clutch_kick_boost = move_toward(clutch_kick_boost, 0.0, dt * 4.8)
+	var pedal_engage := clampf(1.0 - driver_clutch * 1.15, 0.0, 1.0)
 
 	if is_shifting or gear == 0:
 		clutch_engagement = 0.0
 	elif driver_clutch > 0.04:
-		clutch_engagement = move_toward(clutch_engagement, pedal_engage, dt * 22.0)
+		clutch_engagement = move_toward(clutch_engagement, pedal_engage, dt * 24.0)
 	elif not auto_shift:
-		# Manual mode: direct full clutch lock-up when pedal is released (no soft auto-launch cap!)
+		# Manual mode: direct full clutch engagement when pedal is released
 		clutch_engagement = move_toward(clutch_engagement, 1.0, dt * 24.0)
 	else:
-		if absf(forward_speed_mps) < 4.5 and eff_throttle > 0.05 and wheel_rpm < 2800.0:
-			var target_launch := lerpf(0.68, 1.0, clampf(absf(forward_speed_mps) / 4.2, 0.0, 1.0))
-			clutch_engagement = move_toward(clutch_engagement, target_launch, dt * 18.0)
+		# Auto mode: gentle launch slip only below ~14 km/h so engine doesn't bog from standstill
+		if absf(forward_speed_mps) < 4.0 and eff_throttle > 0.05 and wheel_rpm < 2200.0:
+			var target_launch := lerpf(0.38, 1.0, clampf(absf(forward_speed_mps) / 3.8, 0.0, 1.0))
+			clutch_engagement = move_toward(clutch_engagement, target_launch, dt * 16.0)
 		else:
 			clutch_engagement = move_toward(clutch_engagement, 1.0, dt * 18.0)
-
-	# Real flywheel kinetic energy dump on manual clutch-dump / clutch-kick (never perpetual free torque in auto launch!)
-	var flywheel_transfer_nm := 0.0
-	if not is_shifting and gear != 0 and clutch_engagement > 0.08:
-		var rpm_above_idle := rpm - (config.idle_rpm + 450.0)
-		var rpm_above_wheels := rpm - wheel_rpm
-		if rpm_above_idle > 0.0 and rpm_above_wheels > 450.0 and (not auto_shift or clutch_kick_boost > 0.02):
-			# Physical clutch plate friction transfers stored flywheel momentum into gearbox proportional to flywheel inertia
-			var transfer_rpm := minf(rpm_above_idle, rpm_above_wheels - 350.0)
-			var fw_gain := 0.055 * (config.flywheel_inertia_kgm2 / 0.16)
-			flywheel_transfer_nm = clampf(transfer_rpm * fw_gain * clutch_engagement, 0.0, config.peak_torque_nm * 0.40)
-		if (clutch_engagement - _prev_clutch_eng) > 0.012 and rpm_above_idle > 200.0 and rpm_above_wheels > 650.0:
-			var rpm_excess := clampf((rpm_above_wheels - 500.0) / 3200.0, 0.0, 0.80)
-			clutch_kick_boost = maxf(clutch_kick_boost, rpm_excess)
-	_prev_clutch_eng = clutch_engagement
 
 	# Clutch disc friction heating & high-temp slip fade
 	var rpm_slip := absf(rpm - wheel_rpm)
@@ -253,12 +238,12 @@ func step(
 	clutch_temp_c = clampf(clutch_temp_c + (clutch_heat - clutch_cool) * dt, 45.0, 460.0)
 	clutch_fade_mult = 1.0 if clutch_temp_c < 260.0 else clampf(1.0 - (clutch_temp_c - 260.0) / 700.0, 0.78, 1.0)
 
-	# 6. Engine torque & RPM integration (turbo boost + intercooler heat soak + oil warmup)
+	# 6. Engine torque (dyno curve + turbo boost + intercooler heat soak + rev limiter + idle governor)
 	var raw_torque := config.sample_engine_torque(rpm)
 	if config.aspiration.begins_with("turbo"):
 		var boost_norm := clampf(turbo_boost_bar / maxf(config.turbo_max_boost_bar, 0.5), 0.0, 1.0)
 		var ic_soak := 1.0 - clampf((intercooler_temp_c - 60.0) / 450.0, 0.0, 0.06)
-		raw_torque *= lerpf(0.66, 1.00, boost_norm) * ic_soak
+		raw_torque *= lerpf(0.82, 1.05, boost_norm) * ic_soak
 	var engine_torque := 0.0
 	if rev_limiter_cut > 0.0:
 		engine_torque = -raw_torque * 0.15
@@ -268,55 +253,68 @@ func step(
 		var brake_t := -(6.0 + 0.0045 * rpm) * (1.0 - eff_throttle)
 		engine_torque = drive_t + brake_t
 
-	# Idle governor
-	if rpm < config.idle_rpm + 100.0 and eff_throttle < 0.05:
-		engine_torque += (config.idle_rpm - rpm) * 0.3
+	# Idle governor (keeps engine smoothly at idle_rpm without pushing car forward)
+	var idle_gov := 0.0
+	if rpm < config.idle_rpm + 120.0 and eff_throttle < 0.05:
+		idle_gov = (config.idle_rpm - rpm) * 0.35
 
-	var free_rpm := rpm + (engine_torque / maxf(config.flywheel_inertia_kgm2, 0.10)) * dt * (60.0 / TAU) * 0.42
-	if gear == 0:
-		rpm = free_rpm
+	# 7. Unified Physical Clutch Plate Torque Coupler (true conservation of angular momentum!)
+	# - Clutch pressed (0.0): t_clutch = 0 -> engine revs freely into turbo/VTEC band
+	# - Partial clutch (0.2-0.7): t_clutch capped by clutch_capacity -> RPM floats up while feeding smooth torque!
+	# - Clutch dump / kick (1.0): t_clutch hits up to 1.55x peak_torque -> flywheel kinetic energy transfers cleanly into wheels!
+	var i_fly := maxf(config.flywheel_inertia_kgm2, 0.14)
+	var omega_e := rpm * (TAU / 60.0)
+	var omega_gb := maxf(driven_omega * total_ratio, 0.0)
+	var t_clutch := 0.0
+
+	if gear == 0 or absf(total_ratio) < 0.01:
+		omega_e += ((engine_torque + idle_gov) / i_fly) * dt * 0.72
+		clutch_kick_boost = move_toward(clutch_kick_boost, 0.0, dt * 6.0)
 	elif is_shifting:
 		# ECU rev-match blip on auto/no-clutch downshifts; manual clutch-in lets driver heel-toe blip freely
 		if target_gear < gear and target_gear >= 1 and (auto_shift or not _shift_had_clutch):
 			var next_ratio := absf(get_gear_ratio(target_gear) * config.final_drive)
 			var wheel_r := maxf(config.rear_radius_m if config.rear_torque_split >= config.front_torque_split else config.front_radius_m, 0.22)
-			var match_rpm := clampf(absf(forward_speed_mps / wheel_r) * next_ratio * (60.0 / TAU), config.idle_rpm, config.redline_rpm * 0.96)
-			rpm = lerpf(rpm, match_rpm, clampf(dt * 18.0, 0.0, 1.0))
+			var match_omega := clampf(absf(forward_speed_mps / wheel_r) * next_ratio, config.idle_rpm * (TAU / 60.0), config.redline_rpm * 0.96 * (TAU / 60.0))
+			omega_e = lerpf(omega_e, match_omega, clampf(dt * 18.0, 0.0, 1.0))
 		else:
-			rpm = free_rpm
-	elif clutch_engagement < 0.25:
-		# Disengaged clutch lets engine rev freely & spool turbo for launches or clutch-kicks
-		rpm = free_rpm
+			omega_e += ((engine_torque + idle_gov) / i_fly) * dt * 0.72
+		clutch_kick_boost = move_toward(clutch_kick_boost, 0.0, dt * 6.0)
+	elif clutch_engagement < 0.04:
+		omega_e += ((engine_torque + idle_gov) / i_fly) * dt * 0.72
+		clutch_kick_boost = move_toward(clutch_kick_boost, 0.0, dt * 4.0)
 	else:
-		# Spin-aware coupling: tracks driven wheel_rpm (72%) so burnouts & drifts climb naturally,
-		# while _update_auto_shift stays pinned to ground_rpm to prevent gear hunting.
-		var wheel_r := maxf(config.rear_radius_m if config.rear_torque_split >= config.front_torque_split else config.front_radius_m, 0.22)
-		var ground_rpm := absf(forward_speed_mps / wheel_r) * absf(total_ratio) * (60.0 / TAU)
-		# Realistic launch clutch slip puts engine in its torque/turbo band off the line
-		var launch_floor := config.idle_rpm + eff_throttle * 2400.0
-		var ref_rpm := lerpf(ground_rpm, maxf(wheel_rpm, ground_rpm), 0.72)
-		var coupled_rpm := maxf(ref_rpm, launch_floor if absf(forward_speed_mps) < 7.5 and wheel_rpm < 3600.0 else config.idle_rpm)
-		var blend := clampf((clutch_engagement - 0.20) / 0.65, 0.0, 1.0)
-		rpm = lerpf(free_rpm, lerpf(rpm, coupled_rpm, clampf(dt * 14.0, 0.0, 1.0)), blend)
-	rpm = clampf(rpm, config.idle_rpm * 0.88, config.redline_rpm + 180.0)
+		# Zero idle creep when off throttle at standstill
+		if eff_throttle < 0.02 and rpm <= config.idle_rpm + 280.0 and absf(forward_speed_mps) < 2.5:
+			t_clutch = 0.0
+			omega_e += ((engine_torque + idle_gov) / i_fly) * dt * 0.72
+			clutch_kick_boost = move_toward(clutch_kick_boost, 0.0, dt * 6.0)
+		else:
+			var clutch_cap := config.peak_torque_nm * 1.55 * clutch_engagement * clutch_fade_mult
+			var k_cl := (i_fly * 30.0) * clutch_engagement
+			t_clutch = clampf(engine_torque * clutch_engagement + k_cl * (omega_e - omega_gb), -clutch_cap, clutch_cap)
+			# Engine flywheel reacts to the exact opposite torque (-t_clutch): true angular momentum conservation!
+			var net_eng_t := (engine_torque + idle_gov) - t_clutch
+			omega_e += (net_eng_t / i_fly) * dt * 0.85
+			# Track real flywheel energy dump for telemetry & TCS bypass
+			var dump_norm := clampf((t_clutch - maxf(engine_torque, 0.0)) / maxf(config.peak_torque_nm, 100.0), 0.0, 1.0)
+			if dump_norm > 0.08 and eff_throttle > 0.15:
+				clutch_kick_boost = maxf(clutch_kick_boost, dump_norm)
+			else:
+				clutch_kick_boost = move_toward(clutch_kick_boost, 0.0, dt * 3.5)
 
-	# 7. Output torque through half-shaft torsional spring-damper (7.2 Hz) & differentials
+	_prev_clutch_eng = clutch_engagement
+	rpm = clampf(omega_e * (60.0 / TAU), config.idle_rpm * 0.88, config.redline_rpm + 180.0)
+
+	# 8. Output torque through half-shaft torsional spring-damper & differentials
 	var out_torques := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
-	if gear == 0 or is_shifting or clutch_engagement < 0.05 or absf(total_ratio) < 0.01:
+	if gear == 0 or is_shifting or clutch_engagement < 0.04 or absf(total_ratio) < 0.01 or absf(t_clutch) < 0.01:
 		_driveline_torque = lerpf(_driveline_torque, 0.0, clampf(dt * 18.0, 0.0, 1.0))
 		_driveline_vel = lerpf(_driveline_vel, 0.0, clampf(dt * 18.0, 0.0, 1.0))
 		return out_torques
 
-	# Never let idle governor push the car when driver is not pressing gas AND engine is merely idling!
-	# (If driver revved the engine / "ara gaz" and dumped the clutch, flywheel_transfer_nm MUST launch the car!)
-	if eff_throttle < 0.02 and flywheel_transfer_nm < 10.0 and absf(forward_speed_mps) < 3.0:
-		_driveline_torque = lerpf(_driveline_torque, 0.0, clampf(dt * 18.0, 0.0, 1.0))
-		_driveline_vel = 0.0
-		return out_torques
-
 	var driveline_eff := 0.92
-	var effective_input_nm := engine_torque + flywheel_transfer_nm
-	var raw_wheel_torque := effective_input_nm * total_ratio * driveline_eff * clutch_engagement * clutch_fade_mult * (1.0 + clutch_kick_boost)
+	var raw_wheel_torque := t_clutch * total_ratio * driveline_eff
 	# 2nd-order half-shaft torsion / lash compliance (85 rad/s ~13.5 Hz snappy shaft flex, zeta 0.68)
 	var wn := 85.0
 	var zeta := 0.68

@@ -646,10 +646,10 @@ func _physics_process(dt: float) -> void:
 			angular_velocity = angular_velocity.lerp(Vector3.ZERO, clampf(dt * 18.0, 0.0, 1.0))
 		return
 
-	# 2. TCS (Traction Control System) — positive wheelspin only (never triggers on handbrake/braking!)
+	# 2. TCS (Traction Control System) — positive wheelspin only; yields during clutch-kick & drifting!
 	var tcs_cut := 0.0
 	_tcs_hold = maxf(0.0, _tcs_hold - dt)
-	if tcs_enabled and input_throttle > 0.25 and speed_mps > 1.2 and input_handbrake < 0.2:
+	if tcs_enabled and input_throttle > 0.25 and speed_mps > 3.5 and input_handbrake < 0.2 and drivetrain.clutch_kick_boost < 0.05 and input_clutch < 0.1:
 		var max_driven_slip := 0.0
 		if config.front_torque_split > 0.05:
 			max_driven_slip = maxf(max_driven_slip, maxf(wheels[0].last_tire_output.slip_ratio, wheels[1].last_tire_output.slip_ratio))
@@ -659,7 +659,7 @@ func _physics_process(dt: float) -> void:
 		var tcs_thresh := config.tcs_slip_threshold * (1.45 if surf_id in ["dirt", "gravel", "ice"] else 1.0)
 		if max_driven_slip > tcs_thresh:
 			_tcs_hold = 0.08
-			tcs_cut = clampf((max_driven_slip - tcs_thresh) * 1.15, 0.0, 0.42)
+			tcs_cut = clampf((max_driven_slip - tcs_thresh) * 0.80, 0.0, 0.28)
 	tcs_active = _tcs_hold > 0.0
 
 	# 3. Progressive Rally Handbrake engagement + smooth grip recovery & AWD rear decoupling
@@ -863,7 +863,7 @@ func _read_player_inputs(dt: float) -> void:
 		input_brake = move_toward(input_brake, input_mgr.brake, dt * 14.0)
 		var clt_rate := 26.0 if input_mgr.clutch > input_clutch else 18.0
 		input_clutch = move_toward(input_clutch, input_mgr.clutch, dt * clt_rate)
-		_update_handbrake_gesture(input_mgr.handbrake, dt)
+		_update_handbrake_gesture(input_mgr.handbrake, dt, speed_kmh)
 		return
 
 	# Fallback if input_mgr is absent: smooth keyboard ramp vs analog gamepad
@@ -872,7 +872,7 @@ func _read_player_inputs(dt: float) -> void:
 	var raw_steer := Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
 	var raw_clutch := Input.get_action_strength("clutch") if InputMap.has_action("clutch") else 0.0
 	input_clutch = move_toward(input_clutch, raw_clutch, dt * (26.0 if raw_clutch > input_clutch else 18.0))
-	_update_handbrake_gesture(Input.is_action_pressed("handbrake"), dt)
+	_update_handbrake_gesture(Input.is_action_pressed("handbrake"), dt, speed_kmh)
 	var steer_rate := lerpf(5.5, 2.6, clampf(speed_kmh / 180.0, 0.0, 1.0))
 	var return_rate := lerpf(7.5, 4.5, clampf(speed_kmh / 180.0, 0.0, 1.0))
 	if absf(raw_steer) > 0.01:
@@ -884,10 +884,11 @@ func _read_player_inputs(dt: float) -> void:
 	input_brake = move_toward(input_brake, raw_brake, dt * 10.0)
 
 
-func _update_handbrake_gesture(raw_pressed: bool, dt: float) -> void:
-	## Multi-gesture Rally + Parking Handbrake:
-	## - Hold: progressive pull 0 -> 1 (~0.57s); holding at 1.0 for >= 1.35s latches ON
-	## - 2x tap: instant 1.0 full yank & auto-release (~0.24s)
+func _update_handbrake_gesture(raw_pressed: bool, dt: float, speed_kmh: float = 0.0) -> void:
+	## Fixed Multi-Gesture Rally + Parking Handbrake:
+	## - Hold: smooth progressive pull 0 -> 1 (~0.42s) so wheel lock builds gradually
+	## - 2x tap: instant 1.0 full yank & auto-release (~0.24s drift flick; never chains into latch!)
+	## - Hold at 1.0 for >= 1.0s while nearly stopped (< 12 km/h): latches parking brake ON
 	## - 1x tap while latched: releases latch cleanly back to 0.0
 	var just_pressed := raw_pressed and not _hb_prev_raw
 	_hb_prev_raw = raw_pressed
@@ -905,17 +906,17 @@ func _update_handbrake_gesture(raw_pressed: bool, dt: float) -> void:
 			_hb_flick_timer = 0.0
 			_hb_hold_full_time = 0.0
 			_hb_ignore_until_release = true
-			input_handbrake = move_toward(input_handbrake, 0.0, dt * 8.0)
+			input_handbrake = move_toward(input_handbrake, 0.0, dt * 8.5)
 		else:
 			input_handbrake = 1.0
-		handbrake_active = input_handbrake > 0.20 or _hb_latched
+		handbrake_active = input_handbrake > 0.15 or _hb_latched
 		return
 
 	if _hb_ignore_until_release:
-		input_handbrake = move_toward(input_handbrake, 0.0, dt * 8.0)
+		input_handbrake = move_toward(input_handbrake, 0.0, dt * 8.5)
 		if not raw_pressed:
 			_hb_ignore_until_release = false
-		handbrake_active = input_handbrake > 0.20
+		handbrake_active = input_handbrake > 0.15
 		return
 
 	if just_pressed:
@@ -925,16 +926,21 @@ func _update_handbrake_gesture(raw_pressed: bool, dt: float) -> void:
 			_hb_flick_timer = 0.24
 			_hb_tap_count = 0
 			_hb_tap_window = 0.0
+			_hb_hold_full_time = 0.0
 			input_handbrake = 1.0
 
 	if _hb_flick_timer > 0.0:
 		_hb_flick_timer = maxf(0.0, _hb_flick_timer - dt)
 		input_handbrake = 1.0
+		if _hb_flick_timer <= 0.0 and raw_pressed:
+			# Prevent a slightly long 2nd tap from staying stuck or chaining into parking latch
+			_hb_ignore_until_release = true
 	elif raw_pressed:
-		input_handbrake = move_toward(input_handbrake, 1.0, dt * 1.75)
-		if input_handbrake >= 0.99:
+		input_handbrake = move_toward(input_handbrake, 1.0, dt * 2.4)
+		# Only latch parking brake when car is nearly stopped (< 12 km/h); never trap during fast drifts!
+		if input_handbrake >= 0.99 and speed_kmh < 12.0:
 			_hb_hold_full_time += dt
-			if _hb_hold_full_time >= 1.35:
+			if _hb_hold_full_time >= 1.0:
 				_hb_latched = true
 				_hb_tap_count = 0
 				_hb_tap_window = 0.0
@@ -942,9 +948,9 @@ func _update_handbrake_gesture(raw_pressed: bool, dt: float) -> void:
 			_hb_hold_full_time = 0.0
 	else:
 		_hb_hold_full_time = 0.0
-		input_handbrake = move_toward(input_handbrake, 0.0, dt * 6.5)
+		input_handbrake = move_toward(input_handbrake, 0.0, dt * 7.5)
 
-	handbrake_active = input_handbrake > 0.20 or _hb_latched
+	handbrake_active = input_handbrake > 0.15 or _hb_latched
 
 
 func _update_steering_wheel_visual(steer_norm: float) -> void:

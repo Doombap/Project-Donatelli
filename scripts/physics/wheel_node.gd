@@ -317,10 +317,10 @@ func update_tire_and_drive(
 	# - On dry asphalt: wheelspin breaks loose cleanly at 70-100% throttle when torque exceeds grip (e.g. Supra 1st, Rev->1st snap)
 	# - On slick surfaces (wet/dirt/gravel/ice): breaks loose naturally at lower throttle proportional to surface grip!
 	var surf_mu := tire_base_grip * current_surface.grip_multiplier
-	var max_road_torque := surf_mu * 1.26 * normal_load * radius
+	var max_road_torque := surf_mu * 1.10 * normal_load * radius
 	var surf_stiff := tire_stiffness_long * current_surface.slip_stiffness_multiplier
-	# Match BrushTireModel's real secant stiffness so steady-state slip transmits full torque!
-	var k_tire := (0.68 * surf_stiff * normal_load * radius * radius) / maxf(absf(v_long), 3.5)
+	# Match BrushTireModel's real cubic slope (~0.85x effective secant) so Fx == drive_torque / radius!
+	var k_tire := (0.85 * surf_stiff * normal_load * radius * radius) / maxf(absf(v_long), 3.5)
 	var k_imp := (k_tire * dt) / _wheel_inertia
 	var brake_sign := signf(angular_velocity) if absf(angular_velocity) > 0.05 else signf(v_long)
 	var applied_t := drive_torque - brake_sign * total_brake
@@ -330,9 +330,15 @@ func update_tire_and_drive(
 	if absf(drive_torque) < 0.5 and total_brake < 0.5 and handbrake_torque < 0.5 and absf(angular_velocity - free_omega) < 4.5:
 		angular_velocity = free_omega
 		_patch_omega = free_omega
-	# True mechanical handbrake lock: rear wheels lock cleanly at 0 rad/s (zero sign-flip oscillation!)
-	elif handbrake_torque > 250.0 and absf(drive_torque) < handbrake_torque * 0.9:
-		angular_velocity = move_toward(angular_velocity, 0.0, (handbrake_torque / _wheel_inertia) * dt * 2.5)
+	# True mechanical handbrake lock only when brake torque actually overcomes road grip (or at crawl speed);
+	# partial pull slows wheels progressively via the implicit tire-brake solver instead of snapping to 0!
+	elif handbrake_torque > maxf(max_road_torque * 0.85, 450.0) and absf(drive_torque) < handbrake_torque * 0.9:
+		angular_velocity = move_toward(angular_velocity, 0.0, (handbrake_torque / _wheel_inertia) * dt * 1.5)
+		if absf(angular_velocity) < 1.5:
+			angular_velocity = 0.0
+			_patch_omega = 0.0
+	elif absf(v_long) < 1.2 and handbrake_torque > 350.0 and absf(drive_torque) < handbrake_torque:
+		angular_velocity = move_toward(angular_velocity, 0.0, (handbrake_torque / _wheel_inertia) * dt * 1.8)
 		if absf(angular_velocity) < 1.5:
 			angular_velocity = 0.0
 			_patch_omega = 0.0
@@ -340,22 +346,17 @@ func update_tire_and_drive(
 		angular_velocity = 0.0
 		_patch_omega = 0.0
 	else:
-		var is_forward_drive := drive_torque > 0.0
-		var is_rev_to_fwd_snap := is_forward_drive and v_long < -0.4
-		var spin_throttle_thresh := clampf(0.70 * clampf(current_surface.grip_multiplier, 0.25, 1.0), 0.20, 0.70)
-		var spin_allow := clampf((throttle_level - spin_throttle_thresh) / maxf(1.0 - spin_throttle_thresh, 0.15), 0.0, 1.0)
-		var torque_thresh := max_road_torque * (0.78 if is_rev_to_fwd_snap else 1.15)
-		if is_forward_drive and spin_allow > 0.01 and drive_torque > torque_thresh and total_brake < 50.0:
-			var reaction_sign := signf(angular_velocity - free_omega)
-			if absf(angular_velocity - free_omega) < 0.5:
-				reaction_sign = 1.0
-			var road_reaction := reaction_sign * minf(max_road_torque, absf(angular_velocity - free_omega) * k_tire)
-			var excess_t := (drive_torque - road_reaction) * spin_allow
-			var spin_omega := angular_velocity + (excess_t / (_wheel_inertia * 2.8)) * dt
-			var gripped_omega := (angular_velocity + (applied_t / _wheel_inertia) * dt + k_imp * free_omega) / (1.0 + k_imp)
-			angular_velocity = lerpf(gripped_omega, spin_omega, spin_allow * 0.78)
+		# Continuous C0 road-reaction-capped wheel integrator (zero on/off wheelspin cliff!):
+		# Within grip limit -> exact gripped implicit solution; above max_road_torque -> excess torque smoothly spins wheel!
+		var omega_gripped := (angular_velocity + (applied_t / _wheel_inertia) * dt + k_imp * free_omega) / (1.0 + k_imp)
+		var t_road_implied := k_tire * (omega_gripped - free_omega)
+		if absf(t_road_implied) <= max_road_torque:
+			angular_velocity = omega_gripped
 		else:
-			angular_velocity = (angular_velocity + (applied_t / _wheel_inertia) * dt + k_imp * free_omega) / (1.0 + k_imp)
+			var t_road_clamped := signf(t_road_implied) * max_road_torque
+			angular_velocity += ((applied_t - t_road_clamped) / _wheel_inertia) * dt
+			if total_brake > 10.0 and absf(drive_torque) < total_brake and signf(angular_velocity) != brake_sign and absf(v_long) < 1.5:
+				angular_velocity = 0.0
 
 	angular_velocity = clampf(angular_velocity, -260.0, 260.0)
 	# Longitudinal carcass compliance (~0.075m relaxation length smooths launch/shift wind-up without starving torque)
