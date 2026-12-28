@@ -26,6 +26,7 @@ var _frame_accum: float = 0.0
 var _event_cd: float = 0.0
 var _last_frame_name: String = ""
 var _pending_event_reason: String = ""
+var _stats: Dictionary = {}
 
 
 func set_vehicle(vehicle: VehicleController) -> void:
@@ -62,7 +63,9 @@ func start_recording() -> void:
 		+ "comp_fl,comp_fr,comp_rl,comp_rr,svel_fl,svel_fr,svel_rl,svel_rr,"
 		+ "fz_fl,fz_fr,fz_rl,fz_rr,sa_fl,sa_fr,sa_rl,sa_rr,sr_fl,sr_fr,sr_rl,sr_rr,"
 		+ "grip_fl,grip_fr,grip_rl,grip_rr,temp_fl,temp_fr,temp_rl,temp_rr,"
-		+ "ti_fl,to_fl,ti_fr,to_fr,ti_rl,to_rl,ti_rr,to_rr,tc_fl,tc_fr,tc_rl,tc_rr,surface,frame"
+		+ "ti_fl,to_fl,ti_fr,to_fr,ti_rl,to_rl,ti_rr,to_rr,tc_fl,tc_fr,tc_rl,tc_rr,"
+		+ "psi_fl,psi_fr,psi_rl,psi_rr,btemp_fl,btemp_fr,btemp_rl,btemp_rr,bfade_fl,bfade_fr,"
+		+ "mz_fl,mz_fr,arb_f,arb_r,aero_f,aero_r,dccd_f,oil_c,ic_c,clt_c,fuel_l,surface,frame"
 	)
 	_elapsed = 0.0
 	_accum = 0.0
@@ -72,6 +75,25 @@ func start_recording() -> void:
 	frame_count = 0
 	_last_frame_name = ""
 	_pending_event_reason = "start"
+	_stats = {
+		"car": str(_vehicle.config.display_name) if _vehicle.config else preset_id,
+		"max_speed_kmh": 0.0,
+		"peak_lat_g": 0.0,
+		"peak_long_g": 0.0,
+		"peak_body_slip_deg": 0.0,
+		"max_brake_temp_c": 0.0,
+		"max_tire_temp_c": 0.0,
+		"max_tire_psi": 0.0,
+		"max_oil_c": 0.0,
+		"max_clutch_c": 0.0,
+		"max_ic_c": 0.0,
+		"max_arb_n": 0.0,
+		"bottom_outs": 0,
+		"abs_rows": 0,
+		"tcs_rows": 0,
+		"kick_rows": 0,
+		"shifts": {},
+	}
 	is_recording = true
 	recording_changed.emit(true, ProjectSettings.globalize_path(current_session_dir))
 
@@ -85,7 +107,34 @@ func stop_recording() -> void:
 		_file.flush()
 		_file.close()
 		_file = null
+	_write_summary()
 	recording_changed.emit(false, saved)
+
+
+func _write_summary() -> void:
+	if current_session_dir == "" or _stats.is_empty():
+		return
+	var sf := FileAccess.open("%s/summary.txt" % current_session_dir, FileAccess.WRITE)
+	if sf == null:
+		return
+	sf.store_line("Session: %s" % _stats.get("car", ""))
+	sf.store_line("Duration: %.2fs | Rows: %d | Screenshots: %d" % [_elapsed, sample_count, frame_count])
+	sf.store_line("Max Speed: %.1f km/h | Peak LatG: %.2f | Peak LongG: %.2f | Peak BodySlip: %.1f deg" % [
+		float(_stats["max_speed_kmh"]), float(_stats["peak_lat_g"]),
+		float(_stats["peak_long_g"]), float(_stats["peak_body_slip_deg"])
+	])
+	sf.store_line("Max BrakeTemp: %.0f C | Max TireTemp: %.1f C | Max TirePSI: %.2f" % [
+		float(_stats["max_brake_temp_c"]), float(_stats["max_tire_temp_c"]), float(_stats["max_tire_psi"])
+	])
+	sf.store_line("Max Oil: %.1f C | Max Clutch: %.1f C | Max IC: %.1f C | Peak ARB: %.0f N" % [
+		float(_stats["max_oil_c"]), float(_stats["max_clutch_c"]),
+		float(_stats["max_ic_c"]), float(_stats["max_arb_n"])
+	])
+	sf.store_line("Events: BottomOuts=%d | ABS=%d | TCS=%d | ClutchKick=%d | Shifts=%s" % [
+		int(_stats["bottom_outs"]), int(_stats["abs_rows"]),
+		int(_stats["tcs_rows"]), int(_stats["kick_rows"]), str(_stats["shifts"])
+	])
+	sf.close()
 
 
 func _exit_tree() -> void:
@@ -277,16 +326,63 @@ func _physics_process(dt: float) -> void:
 		float(ws[2].get("temp_c", 55.0)),
 		float(ws[3].get("temp_c", 55.0)),
 	]
-	row += "%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%s,%s" % [
+	row += "%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f," % [
 		float(ws[0].get("temp_i", 55.0)), float(ws[0].get("temp_o", 55.0)),
 		float(ws[1].get("temp_i", 55.0)), float(ws[1].get("temp_o", 55.0)),
 		float(ws[2].get("temp_i", 55.0)), float(ws[2].get("temp_o", 55.0)),
 		float(ws[3].get("temp_i", 55.0)), float(ws[3].get("temp_o", 55.0)),
 		float(ws[0].get("temp_core", 52.0)), float(ws[1].get("temp_core", 52.0)),
 		float(ws[2].get("temp_core", 52.0)), float(ws[3].get("temp_core", 52.0)),
+	]
+	row += "%.2f,%.2f,%.2f,%.2f,%.0f,%.0f,%.0f,%.0f,%.2f,%.2f," % [
+		float(ws[0].get("psi", 32.0)), float(ws[1].get("psi", 32.0)),
+		float(ws[2].get("psi", 32.0)), float(ws[3].get("psi", 32.0)),
+		float(ws[0].get("brake_temp_c", 140.0)), float(ws[1].get("brake_temp_c", 140.0)),
+		float(ws[2].get("brake_temp_c", 140.0)), float(ws[3].get("brake_temp_c", 140.0)),
+		float(ws[0].get("brake_fade", 1.0)), float(ws[1].get("brake_fade", 1.0)),
+	]
+	row += "%.1f,%.1f,%.0f,%.0f,%.0f,%.0f,%.2f,%.1f,%.1f,%.1f,%.2f,%s,%s" % [
+		float(ws[0].get("mz", 0.0)), float(ws[1].get("mz", 0.0)),
+		float(tel.get("arb_front_n", 0.0)), float(tel.get("arb_rear_n", 0.0)),
+		float(tel.get("aero_front_n", 0.0)), float(tel.get("aero_rear_n", 0.0)),
+		float(tel.get("dccd_front", 0.35)),
+		float(tel.get("oil_temp_c", 82.0)),
+		float(tel.get("ic_temp_c", 35.0)),
+		float(tel.get("clutch_temp_c", 55.0)),
+		float(tel.get("fuel_l", 35.0)),
 		str(tel.get("surface", "dry_asphalt")),
 		_last_frame_name,
 	]
 
 	_file.store_line(row)
 	sample_count += 1
+
+	# Track live session summary metrics
+	_stats["max_speed_kmh"] = maxf(float(_stats["max_speed_kmh"]), float(tel.get("speed_kmh", 0.0)))
+	_stats["peak_lat_g"] = maxf(float(_stats["peak_lat_g"]), absf(g_lat))
+	_stats["peak_long_g"] = maxf(float(_stats["peak_long_g"]), absf(float(tel.get("g_long", 0.0))))
+	_stats["peak_body_slip_deg"] = maxf(float(_stats["peak_body_slip_deg"]), absf(body_slip_deg))
+	_stats["max_oil_c"] = maxf(float(_stats["max_oil_c"]), float(tel.get("oil_temp_c", 82.0)))
+	_stats["max_clutch_c"] = maxf(float(_stats["max_clutch_c"]), float(tel.get("clutch_temp_c", 55.0)))
+	_stats["max_ic_c"] = maxf(float(_stats["max_ic_c"]), float(tel.get("ic_temp_c", 35.0)))
+	_stats["max_arb_n"] = maxf(float(_stats["max_arb_n"]), maxf(absf(float(tel.get("arb_front_n", 0.0))), absf(float(tel.get("arb_rear_n", 0.0)))))
+	if bool(tel.get("abs_active", false)):
+		_stats["abs_rows"] = int(_stats["abs_rows"]) + 1
+	if bool(tel.get("tcs_active", false)):
+		_stats["tcs_rows"] = int(_stats["tcs_rows"]) + 1
+	if _vehicle.drivetrain != null and _vehicle.drivetrain.clutch_kick_boost > 0.05:
+		_stats["kick_rows"] = int(_stats["kick_rows"]) + 1
+	var sq := str(tel.get("shift_quality", ""))
+	if sq != "" and _vehicle.drivetrain != null and _vehicle.drivetrain.shift_finish_event:
+		var sh: Dictionary = _stats["shifts"]
+		sh[sq] = int(sh.get(sq, 0)) + 1
+	var any_bottom := false
+	for wi in range(4):
+		var wd: Dictionary = ws[wi]
+		_stats["max_brake_temp_c"] = maxf(float(_stats["max_brake_temp_c"]), float(wd.get("brake_temp_c", 140.0)))
+		_stats["max_tire_temp_c"] = maxf(float(_stats["max_tire_temp_c"]), float(wd.get("temp_c", 55.0)))
+		_stats["max_tire_psi"] = maxf(float(_stats["max_tire_psi"]), float(wd.get("psi", 32.0)))
+		if float(wd.get("comp_pct", 0.0)) >= 0.98:
+			any_bottom = true
+	if any_bottom:
+		_stats["bottom_outs"] = int(_stats["bottom_outs"]) + 1

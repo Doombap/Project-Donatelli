@@ -7,12 +7,18 @@ extends Resource
 @export var display_name: String = "2000 Honda Civic Type R (EK9)"
 @export var model_path: String = "res://assets/vehicles/fwd/2000_honda_civic_type_r_ek9.glb"
 
-# Drivetrain
+# Drivetrain (3 independent diffs: front, center, rear)
 @export var drivetrain_layout: String = "FWD" ## FWD, RWD, AWD
 @export var front_torque_split: float = 1.0
 @export var rear_torque_split: float = 0.0
-@export var differential_type: String = "helical_lsd" ## open, locked, helical_lsd, active_lsd, dccd_lsd
+@export var differential_type: String = "helical_lsd" ## Legacy fallback
+@export var front_diff_type: String = "helical_lsd" ## open, helical_lsd, clutch_lsd, locked
+@export var center_diff_type: String = "none" ## none, viscous, dccd
+@export var rear_diff_type: String = "open" ## open, helical_lsd, clutch_lsd, active_lsd, locked
 @export var lsd_lock_ratio: float = 0.35
+@export var front_lsd_lock: float = 0.35
+@export var rear_lsd_lock: float = 0.45
+@export var center_dccd_lock: float = 0.35
 
 # Chassis
 @export var curb_weight_kg: float = 1070.0
@@ -34,6 +40,11 @@ extends Resource
 @export var peak_torque_nm: float = 160.0
 @export var flywheel_inertia_kgm2: float = 0.14
 @export var torque_curve_points: Array = [] ## Array of [rpm, nm]
+@export var turbo_spool_rpm: float = 2000.0
+@export var turbo_full_rpm: float = 4200.0
+@export var turbo_max_boost_bar: float = 1.35
+@export var turbo_spool_rate: float = 5.0
+@export var fuel_capacity_l: float = 50.0
 
 # Transmission
 @export var final_drive: float = 4.400
@@ -51,6 +62,11 @@ extends Resource
 @export var tire_stiffness_lat: float = 11.5
 @export var static_camber_front_deg: float = -1.2
 @export var static_camber_rear_deg: float = -1.0
+@export var toe_front_deg: float = 0.0 ## Positive = toe-out, Negative = toe-in
+@export var toe_rear_deg: float = -0.10 ## Slight negative = toe-in rear stability
+@export var cold_psi_front: float = 31.0
+@export var cold_psi_rear: float = 29.0
+@export var optimal_psi: float = 34.0
 
 # Brakes & Assists
 @export var max_brake_torque_nm: float = 2800.0
@@ -58,6 +74,8 @@ extends Resource
 @export var abs_equipped: bool = true
 @export var abs_slip_threshold: float = -0.16
 @export var tcs_slip_threshold: float = 0.24
+@export var brake_opt_temp_c: float = 320.0
+@export var brake_fade_temp_c: float = 640.0
 
 # Aero
 @export var drag_coefficient: float = 0.31
@@ -76,6 +94,10 @@ extends Resource
 @export var rebound_damping_rear: float = 4300.0
 @export var anti_roll_front: float = 14000.0
 @export var anti_roll_rear: float = 11000.0
+@export var arb_damping_ratio: float = 0.12
+@export var roll_center_front_ratio: float = 0.30
+@export var roll_center_rear_ratio: float = 0.46
+@export var steering_ratio: float = 15.0 ## Lower = quicker steering rack (13.0 quick rack)
 @export var max_steer_deg: float = 34.0
 
 # Cabin & Seat
@@ -121,6 +143,12 @@ static func load_from_json(json_path: String) -> VehicleConfig:
 	cfg.rear_torque_split = float(dt.get("rear_torque_split", cfg.rear_torque_split))
 	cfg.differential_type = str(dt.get("differential_type", cfg.differential_type))
 	cfg.lsd_lock_ratio = float(dt.get("lsd_lock_ratio", cfg.lsd_lock_ratio))
+	cfg.front_diff_type = str(dt.get("front_diff_type", "helical_lsd" if cfg.drivetrain_layout == "FWD" else ("open" if cfg.drivetrain_layout == "RWD" else "helical_lsd")))
+	cfg.center_diff_type = str(dt.get("center_diff_type", "dccd" if cfg.drivetrain_layout == "AWD" else "none"))
+	cfg.rear_diff_type = str(dt.get("rear_diff_type", "open" if cfg.drivetrain_layout == "FWD" else "clutch_lsd"))
+	cfg.front_lsd_lock = float(dt.get("front_lsd_lock", cfg.lsd_lock_ratio if cfg.drivetrain_layout == "FWD" else 0.25))
+	cfg.rear_lsd_lock = float(dt.get("rear_lsd_lock", cfg.lsd_lock_ratio))
+	cfg.center_dccd_lock = float(dt.get("center_dccd_lock", 0.35))
 
 	var ch: Dictionary = data.get("chassis", {})
 	cfg.curb_weight_kg = float(ch.get("curb_weight_kg", cfg.curb_weight_kg))
@@ -142,6 +170,11 @@ static func load_from_json(json_path: String) -> VehicleConfig:
 	cfg.peak_torque_nm = float(eng.get("peak_torque_nm", cfg.peak_torque_nm))
 	cfg.flywheel_inertia_kgm2 = float(eng.get("flywheel_inertia_kgm2", cfg.flywheel_inertia_kgm2))
 	cfg.torque_curve_points = eng.get("torque_curve_nm", [])
+	cfg.turbo_spool_rpm = float(eng.get("turbo_spool_rpm", cfg.turbo_spool_rpm))
+	cfg.turbo_full_rpm = float(eng.get("turbo_full_rpm", cfg.turbo_full_rpm))
+	cfg.turbo_max_boost_bar = float(eng.get("turbo_max_boost_bar", cfg.turbo_max_boost_bar))
+	cfg.turbo_spool_rate = float(eng.get("turbo_spool_rate", cfg.turbo_spool_rate))
+	cfg.fuel_capacity_l = float(eng.get("fuel_capacity_l", cfg.fuel_capacity_l))
 
 	var tr: Dictionary = data.get("transmission", {})
 	cfg.final_drive = float(tr.get("final_drive", cfg.final_drive))
@@ -179,7 +212,14 @@ static func load_from_json(json_path: String) -> VehicleConfig:
 	cfg.tire_stiffness_lat = float(ti.get("stiffness_lat", cfg.tire_stiffness_lat))
 	cfg.static_camber_front_deg = float(ti.get("static_camber_front_deg", cfg.static_camber_front_deg))
 	cfg.static_camber_rear_deg = float(ti.get("static_camber_rear_deg", cfg.static_camber_rear_deg))
+	cfg.toe_front_deg = float(ti.get("toe_front_deg", cfg.toe_front_deg))
+	cfg.toe_rear_deg = float(ti.get("toe_rear_deg", cfg.toe_rear_deg))
+	cfg.cold_psi_front = float(ti.get("cold_psi_front", cfg.cold_psi_front))
+	cfg.cold_psi_rear = float(ti.get("cold_psi_rear", cfg.cold_psi_rear))
+	cfg.optimal_psi = float(ti.get("optimal_psi", cfg.optimal_psi))
 	cfg.abs_slip_threshold = float(br.get("abs_slip_threshold", cfg.abs_slip_threshold))
+	cfg.brake_opt_temp_c = float(br.get("brake_opt_temp_c", cfg.brake_opt_temp_c))
+	cfg.brake_fade_temp_c = float(br.get("brake_fade_temp_c", cfg.brake_fade_temp_c))
 	cfg.tcs_slip_threshold = float(dt.get("tcs_slip_threshold", cfg.tcs_slip_threshold))
 
 	var su: Dictionary = data.get("suspension", {})
@@ -189,6 +229,10 @@ static func load_from_json(json_path: String) -> VehicleConfig:
 		var trv := float(su.get("travel_m", cfg.suspension_travel_m))
 		var arbf := float(su.get("arb_front_ratio", -1.0))
 		var arbr := float(su.get("arb_rear_ratio", -1.0))
+		cfg.arb_damping_ratio = float(su.get("arb_damping_ratio", cfg.arb_damping_ratio))
+		cfg.roll_center_front_ratio = float(su.get("roll_center_front_ratio", cfg.roll_center_front_ratio))
+		cfg.roll_center_rear_ratio = float(su.get("roll_center_rear_ratio", cfg.roll_center_rear_ratio))
+		cfg.steering_ratio = float(su.get("steering_ratio", cfg.steering_ratio))
 		cfg._apply_custom_suspension(ff, fr, trv, arbf, arbr)
 	return cfg
 

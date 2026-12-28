@@ -58,6 +58,10 @@ var _impact_g: float = 0.0
 var _shift_rumble_timer: float = 0.0
 var _shift_rumble_amp: float = 0.0
 var _shift_quality_timer: float = 0.0
+var last_arb_force_front: float = 0.0
+var last_arb_force_rear: float = 0.0
+var last_aero_front_n: float = 0.0
+var last_aero_rear_n: float = 0.0
 var _spawn_transform: Transform3D
 
 # Subsystems
@@ -113,8 +117,8 @@ func load_vehicle(preset_key: String) -> void:
 	drivetrain = VehicleDrivetrain.new(config)
 	abs_enabled = config.abs_equipped
 
-	# Configure RigidBody3D mass and tuned Center of Mass height for planted cornering + visible weight transfer
-	mass = config.curb_weight_kg
+	# Configure RigidBody3D mass (curb + fuel) and tuned Center of Mass height
+	mass = config.curb_weight_kg + drivetrain.get_fuel_mass_kg()
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	var com_z := (0.5 - config.weight_distribution_front) * config.wheelbase_m
 	center_of_mass = Vector3(0.0, config.com_height_m * com_height_scale, com_z)
@@ -147,12 +151,14 @@ func load_vehicle(preset_key: String) -> void:
 	input_mgr = VehicleInputManager.new()
 	input_mgr.name = "VehicleInputManager"
 	add_child(input_mgr)
-	# Single clean steering pipeline: calm gamepad center precision + organic steering speed.
-	input_mgr.steer_gamma = 1.65
+	# Per-car steering rack speed (22B 13:1 quick rack feels crisper than taller racks)
+	var rack_ratio := clampf(15.0 / maxf(config.steering_ratio, 10.0), 0.85, 1.35)
+	input_mgr.stick_deadzone = 0.08
+	input_mgr.steer_gamma = 1.32
 	input_mgr.speed_steer_min_scale = 0.14
 	input_mgr.speed_steer_max_kmh = 185.0
-	input_mgr.steer_smoothing = 4.5
-	input_mgr.steer_return_smoothing = 6.5
+	input_mgr.steer_smoothing = 5.2 * rack_ratio
+	input_mgr.steer_return_smoothing = 7.4 * rack_ratio
 
 
 func _build_chassis_collider() -> void:
@@ -602,9 +608,18 @@ func _physics_process(dt: float) -> void:
 		linear_velocity.y = maxf(linear_velocity.y, 0.0)
 		angular_velocity *= 0.5
 
-	# 1. Anti-roll bar coupling (front and rear axles, scaled by anti_roll_scale)
-	var arb_f := (wheels[0].compression - wheels[1].compression) * config.anti_roll_front * anti_roll_scale
-	var arb_r := (wheels[2].compression - wheels[3].compression) * config.anti_roll_rear * anti_roll_scale
+	# Dynamic vehicle mass tracking fuel burn
+	mass = config.curb_weight_kg + drivetrain.get_fuel_mass_kg()
+
+	# 1. Anti-roll bar torsional spring + rate damping (handles inside-wheel lift cleanly)
+	var arb_f := ((wheels[0].compression - wheels[1].compression) + (wheels[0].compression_vel - wheels[1].compression_vel) * config.arb_damping_ratio * 0.18) * config.anti_roll_front * anti_roll_scale
+	var arb_r := ((wheels[2].compression - wheels[3].compression) + (wheels[2].compression_vel - wheels[3].compression_vel) * config.arb_damping_ratio * 0.18) * config.anti_roll_rear * anti_roll_scale
+	if wheels[0].is_grounded != wheels[1].is_grounded:
+		arb_f *= 0.55
+	if wheels[2].is_grounded != wheels[3].is_grounded:
+		arb_r *= 0.55
+	last_arb_force_front = arb_f
+	last_arb_force_rear = arb_r
 
 	wheels[0].update_suspension(dt, arb_f)
 	wheels[1].update_suspension(dt, -arb_f)
@@ -651,7 +666,7 @@ func _physics_process(dt: float) -> void:
 	])
 	_shift_rumble_timer = maxf(0.0, _shift_rumble_timer - dt)
 	_shift_quality_timer = maxf(0.0, _shift_quality_timer - dt)
-	var drive_torques := drivetrain.step(dt, input_throttle, input_brake, forward_speed, wheel_omegas, tcs_cut, _handbrake_state, input_clutch, speed_mps)
+	var drive_torques := drivetrain.step(dt, input_throttle, input_brake, forward_speed, wheel_omegas, tcs_cut, _handbrake_state, input_clutch, speed_mps, absf(local_accel.x / 9.81))
 	if drivetrain.shift_clunk_event:
 		_shift_rumble_timer = 0.055
 		_shift_rumble_amp = 0.16
@@ -738,16 +753,23 @@ func _physics_process(dt: float) -> void:
 	wheels[2].update_tire_and_drive(dt, drive_torques[2], brake_per_wheel[2], hb_torque, 0.0, rear_lat_grip_mult)
 	wheels[3].update_tire_and_drive(dt, drive_torques[3], brake_per_wheel[3], hb_torque, 0.0, rear_lat_grip_mult)
 
-	# 6. Aerodynamics (Drag + Front/Rear Downforce)
+	# 6. Pitch-sensitive Aerodynamics (Drag + Front/Rear Downforce)
+	last_aero_front_n = 0.0
+	last_aero_rear_n = 0.0
 	if speed_mps > 0.5:
 		var q := 0.5 * AIR_DENSITY * speed_mps * speed_mps * config.frontal_area_m2
 		var drag_force := -linear_velocity.normalized() * (q * config.drag_coefficient)
 		apply_central_force(drag_force)
 
-		var df_front := -global_transform.basis.y * (q * config.downforce_front_coeff)
-		var df_rear := -global_transform.basis.y * (q * config.downforce_rear_coeff)
-		apply_force(df_front, global_transform.basis * Vector3(0.0, 0.0, -config.wheelbase_m * 0.45))
-		apply_force(df_rear, global_transform.basis * Vector3(0.0, 0.0, config.wheelbase_m * 0.45))
+		var pitch_rad := asin(clampf((-global_transform.basis.z).y, -0.45, 0.45))
+		var front_pitch_mult := clampf(1.0 - pitch_rad * 3.2, 0.65, 1.45)
+		var rear_pitch_mult := clampf(1.0 + pitch_rad * 1.4, 0.75, 1.25)
+		var df_front_n := q * config.downforce_front_coeff * front_pitch_mult
+		var df_rear_n := q * config.downforce_rear_coeff * rear_pitch_mult
+		last_aero_front_n = df_front_n
+		last_aero_rear_n = df_rear_n
+		apply_force(-global_transform.basis.y * df_front_n, global_transform.basis * Vector3(0.0, 0.0, -config.wheelbase_m * 0.45))
+		apply_force(-global_transform.basis.y * df_rear_n, global_transform.basis * Vector3(0.0, 0.0, config.wheelbase_m * 0.45))
 
 	# 7. Smooth visual steering wheel so thumbstick flicks never teleport the cockpit wheel
 	var speed_kmh := speed_mps * 3.6
@@ -940,6 +962,10 @@ func get_telemetry() -> Dictionary:
 			"temp_m": w.tire_temp_m,
 			"temp_o": w.tire_temp_o,
 			"temp_core": w.tire_temp_core,
+			"psi": w.tire_psi,
+			"brake_temp_c": w.brake_temp_c,
+			"brake_fade": w.brake_fade_mult,
+			"mz": w.last_tire_output.aligning_torque,
 			"surface": w.current_surface.surface_id,
 		})
 
@@ -967,6 +993,18 @@ func get_telemetry() -> Dictionary:
 		"headlights": headlights_on,
 		"vtec": drivetrain.vtec_active,
 		"boost_bar": drivetrain.turbo_boost_bar,
+		"ic_temp_c": drivetrain.intercooler_temp_c,
+		"oil_temp_c": drivetrain.oil_temp_c,
+		"clutch_temp_c": drivetrain.clutch_temp_c,
+		"clutch_fade": drivetrain.clutch_fade_mult,
+		"fuel_l": drivetrain.fuel_l,
+		"fuel_max_l": drivetrain.fuel_max_l,
+		"dccd_front": drivetrain.active_front_split,
+		"dccd_rear": drivetrain.active_rear_split,
+		"arb_front_n": last_arb_force_front,
+		"arb_rear_n": last_arb_force_rear,
+		"aero_front_n": last_aero_front_n,
+		"aero_rear_n": last_aero_rear_n,
 		"slip": max_slip,
 		"impact_thump": max_thump,
 		"shift_clunk": drivetrain.shift_clunk_event,

@@ -21,6 +21,14 @@ var last_shift_quality: String = "" ## PERFECT, GOOD, ROUGH, GRIND
 var last_shift_severity: float = 0.0 ## 0.12 (clean) .. 0.85 (grind/money-shift)
 var vtec_active: bool = false
 var turbo_boost_bar: float = 0.0
+var intercooler_temp_c: float = 35.0
+var oil_temp_c: float = 82.0
+var clutch_temp_c: float = 55.0
+var clutch_fade_mult: float = 1.0
+var fuel_l: float = 35.0
+var fuel_max_l: float = 50.0
+var active_front_split: float = 0.35
+var active_rear_split: float = 0.65
 var effective_brake_out: float = 0.0
 var clutch_kick_boost: float = 0.0
 
@@ -34,6 +42,14 @@ var _driveline_vel: float = 0.0
 func _init(cfg: VehicleConfig) -> void:
 	config = cfg
 	rpm = cfg.idle_rpm
+	fuel_max_l = maxf(cfg.fuel_capacity_l, 10.0)
+	fuel_l = fuel_max_l * 0.70
+	active_front_split = cfg.front_torque_split
+	active_rear_split = cfg.rear_torque_split
+
+
+func get_fuel_mass_kg() -> float:
+	return fuel_l * 0.74
 
 
 func get_gear_ratio(g: int = gear) -> float:
@@ -88,7 +104,8 @@ func step(
 	tcs_cut: float,
 	handbrake_factor: float = 0.0,
 	driver_clutch: float = 0.0,
-	total_speed_mps: float = -1.0
+	total_speed_mps: float = -1.0,
+	abs_g_lat: float = 0.0
 ) -> PackedFloat32Array:
 	## Returns drive torque (Nm) for each of the 4 wheels: [FL, FR, RL, RR]
 	shift_clunk_event = false
@@ -143,7 +160,7 @@ func step(
 		var g_ratio := absf(get_gear_ratio(gear) * config.final_drive)
 		var ground_rpm := absf(forward_speed_mps / wheel_r) * g_ratio * (60.0 / TAU)
 		var net_spd := total_speed_mps if total_speed_mps >= 0.0 else absf(forward_speed_mps)
-		_update_auto_shift(raw_throttle, raw_brake, forward_speed_mps, ground_rpm, net_spd)
+		_update_auto_shift(raw_throttle, raw_brake, forward_speed_mps, ground_rpm, net_spd, abs_g_lat)
 
 	# In auto_shift Reverse, S (raw_brake) drives backwards and W (raw_throttle) brakes
 	var drive_pedal := raw_throttle
@@ -160,11 +177,26 @@ func step(
 	throttle_load = eff_throttle
 
 	if config.aspiration.begins_with("turbo"):
-		var target_boost := clampf((rpm - 2000.0) / 2200.0, 0.0, 1.0) * eff_throttle * 1.35
-		turbo_boost_bar = lerpf(turbo_boost_bar, target_boost, clampf(dt * 5.0, 0.0, 1.0))
+		var span := maxf(config.turbo_full_rpm - config.turbo_spool_rpm, 400.0)
+		var spool_t := clampf((rpm - config.turbo_spool_rpm) / span, 0.0, 1.0)
+		var target_boost := spool_t * eff_throttle * config.turbo_max_boost_bar
+		var rate := config.turbo_spool_rate if target_boost >= turbo_boost_bar else (config.turbo_spool_rate * 1.4)
+		turbo_boost_bar = lerpf(turbo_boost_bar, target_boost, clampf(dt * rate, 0.0, 1.0))
+		# Intercooler heat soak under sustained high boost vs airflow cooling
+		var ic_heat := clampf(turbo_boost_bar / maxf(config.turbo_max_boost_bar, 0.5), 0.0, 1.2) * 3.2
+		var ic_cool := (intercooler_temp_c - 30.0) * (0.04 + clampf(absf(forward_speed_mps) / 40.0, 0.0, 0.14))
+		intercooler_temp_c = clampf(intercooler_temp_c + (ic_heat - ic_cool) * dt, 28.0, 95.0)
 	else:
 		turbo_boost_bar = 0.0
+		intercooler_temp_c = 32.0
 	vtec_active = (config.aspiration == "NA_VTEC" and rpm >= 5800.0 and eff_throttle > 0.55)
+
+	# Engine oil thermal state & realistic fuel consumption
+	var load_frac := clampf((rpm / maxf(config.redline_rpm, 1000.0)) * (0.25 + 0.75 * eff_throttle), 0.0, 1.2)
+	var oil_cool := (oil_temp_c - 75.0) * (0.012 + clampf(absf(forward_speed_mps) / 50.0, 0.0, 0.035))
+	oil_temp_c = clampf(oil_temp_c + (load_frac * 2.2 - oil_cool) * dt, 65.0, 128.0)
+	var fuel_rate_lps := (0.0005 + (rpm / 7500.0) * (0.0012 + 0.0085 * eff_throttle)) * (config.peak_power_kw / 180.0)
+	fuel_l = maxf(fuel_l - fuel_rate_lps * dt, 0.5)
 
 	# 4. Rev limiter
 	if rev_limiter_cut > 0.0:
@@ -200,11 +232,21 @@ func step(
 		clutch_kick_boost = maxf(clutch_kick_boost, rpm_excess)
 	_prev_clutch_eng = clutch_engagement
 
-	# 6. Engine torque & RPM integration (turbo boost actively modulates torque delivery!)
+	# Clutch disc friction heating & high-temp slip fade
+	var rpm_slip := absf(rpm - wheel_rpm)
+	var clutch_heat := 0.0
+	if clutch_engagement > 0.06 and clutch_engagement < 0.94 and rpm_slip > 220.0:
+		clutch_heat = clampf(rpm_slip / 3000.0, 0.0, 1.8) * clutch_engagement * (1.0 - clutch_engagement) * 4.0 * 48.0
+	var clutch_cool := (clutch_temp_c - 50.0) * (0.045 + clampf(absf(forward_speed_mps) / 60.0, 0.0, 0.04))
+	clutch_temp_c = clampf(clutch_temp_c + (clutch_heat - clutch_cool) * dt, 45.0, 460.0)
+	clutch_fade_mult = 1.0 if clutch_temp_c < 260.0 else clampf(1.0 - (clutch_temp_c - 260.0) / 700.0, 0.78, 1.0)
+
+	# 6. Engine torque & RPM integration (turbo boost + intercooler heat soak + oil warmup)
 	var raw_torque := config.sample_engine_torque(rpm)
 	if config.aspiration.begins_with("turbo"):
-		var boost_norm := clampf(turbo_boost_bar / 1.35, 0.0, 1.0)
-		raw_torque *= lerpf(0.78, 1.08, boost_norm)
+		var boost_norm := clampf(turbo_boost_bar / maxf(config.turbo_max_boost_bar, 0.5), 0.0, 1.0)
+		var ic_soak := 1.0 - clampf((intercooler_temp_c - 60.0) / 450.0, 0.0, 0.06)
+		raw_torque *= lerpf(0.78, 1.08, boost_norm) * ic_soak
 	var engine_torque := 0.0
 	if rev_limiter_cut > 0.0:
 		engine_torque = -raw_torque * 0.15
@@ -259,7 +301,7 @@ func step(
 		return out_torques
 
 	var driveline_eff := 0.92
-	var raw_wheel_torque := engine_torque * total_ratio * driveline_eff * clutch_engagement * (1.0 + clutch_kick_boost)
+	var raw_wheel_torque := engine_torque * total_ratio * driveline_eff * clutch_engagement * clutch_fade_mult * (1.0 + clutch_kick_boost)
 	# 2nd-order half-shaft torsion / lash compliance (85 rad/s ~13.5 Hz snappy shaft flex, zeta 0.68)
 	var wn := 85.0
 	var zeta := 0.68
@@ -268,22 +310,34 @@ func step(
 	_driveline_torque += _driveline_vel * dt
 	var total_wheel_torque := _driveline_torque
 
-	# Rally/AWD handbrake rear decoupling + dynamic DCCD rear bias on throttle
+	# 3-Diff Architecture: Center Diff / DCCD active slip-based torque transfer + handbrake rear decoupling
 	var eff_front_split := config.front_torque_split
 	var eff_rear_split := config.rear_torque_split
-	if config.differential_type == "dccd_lsd" and eff_throttle > 0.60 and handbrake_factor < 0.10:
-		var shift_rear := clampf((eff_throttle - 0.60) * 0.14, 0.0, 0.05)
-		eff_front_split = maxf(0.0, eff_front_split - shift_rear)
-		eff_rear_split = minf(1.0, eff_rear_split + shift_rear)
+	if config.center_diff_type == "dccd" and handbrake_factor < 0.10:
+		if eff_throttle > 0.25:
+			# When front axle spins faster than rear (front washing out) or on throttle, DCCD shifts drive rearward
+			var axle_slip := maxf(absf(front_avg_omega) - absf(rear_avg_omega), 0.0)
+			var slip_transfer := clampf(axle_slip * 0.035, 0.0, 0.12)
+			var throttle_transfer := clampf((eff_throttle - 0.50) * 0.12, 0.0, 0.06) if eff_throttle > 0.50 else 0.0
+			var shift_rear := clampf(slip_transfer + throttle_transfer, 0.0, 0.15)
+			eff_front_split = maxf(0.18, eff_front_split - shift_rear)
+			eff_rear_split = minf(0.82, eff_rear_split + shift_rear)
+		elif eff_throttle <= 0.15:
+			# Overrun / engine braking: stabilize toward 50/50 so off-throttle deceleration doesn't overload rear axle
+			var overrun_blend := clampf((0.15 - eff_throttle) / 0.15, 0.0, 1.0)
+			eff_front_split = lerpf(eff_front_split, 0.50, overrun_blend)
+			eff_rear_split = 1.0 - eff_front_split
 	if handbrake_factor > 0.05:
 		var decouple := clampf(handbrake_factor * 1.4, 0.0, 1.0)
 		eff_rear_split *= (1.0 - decouple)
+	active_front_split = eff_front_split
+	active_rear_split = eff_rear_split
 
 	var front_axle_torque := total_wheel_torque * eff_front_split
 	var rear_axle_torque := total_wheel_torque * eff_rear_split
 
-	var front_split := _apply_differential(front_axle_torque, wheel_omegas[0], wheel_omegas[1])
-	var rear_split := _apply_differential(rear_axle_torque, wheel_omegas[2], wheel_omegas[3])
+	var front_split := _apply_differential(front_axle_torque, wheel_omegas[0], wheel_omegas[1], config.front_diff_type, config.front_lsd_lock)
+	var rear_split := _apply_differential(rear_axle_torque, wheel_omegas[2], wheel_omegas[3], config.rear_diff_type, config.rear_lsd_lock)
 
 	out_torques[0] = front_split.x
 	out_torques[1] = front_split.y
@@ -292,27 +346,28 @@ func step(
 	return out_torques
 
 
-func _apply_differential(axle_torque: float, omega_left: float, omega_right: float) -> Vector2:
+func _apply_differential(axle_torque: float, omega_left: float, omega_right: float, diff_type: String = "open", lock_setting: float = 0.45) -> Vector2:
 	if absf(axle_torque) < 0.01:
 		return Vector2.ZERO
 
 	var diff_w := omega_left - omega_right
 	var is_accel := axle_torque > 0.0
 
-	match config.differential_type:
+	match diff_type:
 		"open":
 			return Vector2(axle_torque * 0.5, axle_torque * 0.5)
 		"locked":
 			var lock_t := clampf(diff_w * 120.0, -absf(axle_torque) * 0.85, absf(axle_torque) * 0.85)
 			return Vector2(axle_torque * 0.5 - lock_t, axle_torque * 0.5 + lock_t)
 		"helical_lsd":
-			# Torque-sensing FWD helical LSD: crisp accel lock without mid-corner lift-off binding
-			var h_gain := 0.24 if is_accel else 0.08
-			var h_bias := clampf(diff_w * h_gain * config.lsd_lock_ratio, -0.38 * config.lsd_lock_ratio, 0.38 * config.lsd_lock_ratio)
+			# Torque-sensing helical LSD: pulls cleanly on power, ZERO coast lock so front turns in effortlessly
+			if not is_accel:
+				return Vector2(axle_torque * 0.5, axle_torque * 0.5)
+			var h_bias := clampf(diff_w * 0.24 * lock_setting, -0.38 * lock_setting, 0.38 * lock_setting)
 			return Vector2(axle_torque * (0.5 - h_bias), axle_torque * (0.5 + h_bias))
 		_:
-			# 1.5-way Clutch / Active / DCCD LSD: strong on-power lock for clean slides & donuts, gentle coast stability
-			var lock_ratio := clampf(config.lsd_lock_ratio, 0.2, 0.95)
+			# 1.5-way Clutch / Active LSD: strong accel lock + preload for drifts/donuts, gentle coast stability
+			var lock_ratio := clampf(lock_setting, 0.2, 0.95)
 			var preload_nm := 48.0 * clampf(absf(diff_w) / 1.5, 0.0, 1.0) * signf(diff_w)
 			var vel_gain := (0.28 if is_accel else 0.11) * lock_ratio
 			var max_bias := absf(axle_torque) * (0.44 * lock_ratio)
@@ -320,7 +375,7 @@ func _apply_differential(axle_torque: float, omega_left: float, omega_right: flo
 			return Vector2(axle_torque * 0.5 - lock_t, axle_torque * 0.5 + lock_t)
 
 
-func _update_auto_shift(raw_throttle: float, raw_brake: float, forward_speed_mps: float, ground_rpm: float, net_speed_mps: float = 0.0) -> void:
+func _update_auto_shift(raw_throttle: float, raw_brake: float, forward_speed_mps: float, ground_rpm: float, net_speed_mps: float = 0.0, abs_g_lat: float = 0.0) -> void:
 	if gear == -1:
 		# Only shift out of Reverse when player presses forward throttle and is nearly stopped
 		if raw_throttle > 0.15 and raw_brake < 0.05 and forward_speed_mps > -1.0:
@@ -341,7 +396,7 @@ func _update_auto_shift(raw_throttle: float, raw_brake: float, forward_speed_mps
 
 		if ground_rpm >= upshift_rpm and raw_throttle > 0.08 and gear < config.gear_ratios.size():
 			_begin_shift(gear + 1)
-		elif ground_rpm <= downshift_rpm and gear > 1:
+		elif ground_rpm <= downshift_rpm and gear > 1 and (raw_brake > 0.15 or abs_g_lat <= 0.35):
 			var cur_r := maxf(absf(get_gear_ratio(gear)), 0.01)
 			var next_r := absf(get_gear_ratio(gear - 1))
 			if ground_rpm * (next_r / cur_r) < config.redline_rpm * 0.88:

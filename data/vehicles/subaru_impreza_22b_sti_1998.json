@@ -7,7 +7,13 @@
     "front_torque_split": 0.35,
     "rear_torque_split": 0.65,
     "differential_type": "dccd_lsd",
+    "front_diff_type": "helical_lsd",
+    "center_diff_type": "dccd",
+    "rear_diff_type": "clutch_lsd",
     "lsd_lock_ratio": 0.55,
+    "front_lsd_lock": 0.22,
+    "rear_lsd_lock": 0.60,
+    "center_dccd_lock": 0.35,
     "tcs_slip_threshold": 0.26
   },
   "chassis": {
@@ -36,6 +42,11 @@
     "peak_torque_nm": 362.8,
     "peak_torque_rpm": 3200,
     "flywheel_inertia_kgm2": 0.16,
+    "turbo_spool_rpm": 2400.0,
+    "turbo_full_rpm": 3600.0,
+    "turbo_max_boost_bar": 1.38,
+    "turbo_spool_rate": 4.2,
+    "fuel_capacity_l": 50.0,
     "torque_curve_nm": [
       [800, 145],
       [1500, 195],
@@ -69,21 +80,32 @@
     "rear_width_m": 0.235,
     "base_grip": 0.94,
     "static_camber_front_deg": -1.3,
-    "static_camber_rear_deg": -1.0
+    "static_camber_rear_deg": -1.0,
+    "toe_front_deg": 0.14,
+    "toe_rear_deg": -0.08,
+    "cold_psi_front": 32.0,
+    "cold_psi_rear": 29.0,
+    "optimal_psi": 34.0
   },
   "suspension": {
     "freq_front_hz": 1.48,
     "freq_rear_hz": 1.52,
     "travel_m": 0.25,
-    "arb_front_ratio": 0.34,
-    "arb_rear_ratio": 0.44
+    "arb_front_ratio": 0.30,
+    "arb_rear_ratio": 0.38,
+    "arb_damping_ratio": 0.12,
+    "roll_center_front_ratio": 0.26,
+    "roll_center_rear_ratio": 0.36,
+    "steering_ratio": 13.0
   },
   "brakes": {
     "calipers": "4-pot front / 2-pot rear ventilated",
     "max_brake_torque_nm": 3950.0,
     "front_bias": 0.65,
     "abs_equipped": true,
-    "abs_slip_threshold": -0.16
+    "abs_slip_threshold": -0.16,
+    "brake_opt_temp_c": 300.0,
+    "brake_fade_temp_c": 620.0
   },
   "aero": {
     "drag_coefficient": 0.34,

@@ -19,7 +19,7 @@ func _ready() -> void:
 	offset_left = -350
 	offset_top = 20
 	offset_right = -20
-	offset_bottom = 520
+	offset_bottom = 562
 
 
 func update_telemetry(tel: Dictionary) -> void:
@@ -136,10 +136,25 @@ func _draw() -> void:
 
 		var t_col := _temp_to_color(temp_c)
 		var lbl := "%s %d° (C:%d)" % [labels[i], int(round(temp_c)), int(round(t_core))]
-		var sub := "%d|%d|%d" % [int(round(zones[0])), int(round(zones[1])), int(round(zones[2]))]
-		var lx: float = pos.x - 82.0 if (i % 2 == 0) else pos.x + 28.0
+		var psi_v := float(wd_t.get("psi", 32.0))
+		var brk_t := float(wd_t.get("brake_temp_c", 140.0))
+		var sub := "%d|%d|%d %.0fp B:%d°" % [int(round(zones[0])), int(round(zones[1])), int(round(zones[2])), psi_v, int(round(brk_t))]
+		var lx: float = pos.x - 94.0 if (i % 2 == 0) else pos.x + 28.0
 		draw_string(font, Vector2(lx, pos.y + 14), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, t_col.lightened(0.25))
-		draw_string(font, Vector2(lx, pos.y + 28), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.75, 0.85, 0.94))
+		draw_string(font, Vector2(lx, pos.y + 28), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.75, 0.85, 0.94))
+
+	# 4. Mechanical Subsystems Strip (Oil, Clutch, IC, Fuel, DCCD)
+	var sy := 518.0
+	draw_line(Vector2(12, sy - 6), Vector2(size.x - 12, sy - 6), Color(0.25, 0.35, 0.45, 0.5), 1.0)
+	var oil_c := float(_tel.get("oil_temp_c", 82.0))
+	var clt_c := float(_tel.get("clutch_temp_c", 55.0))
+	var ic_c := float(_tel.get("ic_temp_c", 35.0))
+	var fuel_v := float(_tel.get("fuel_l", 35.0))
+	var dccd_f := int(round(float(_tel.get("dccd_front", 0.35)) * 100.0))
+	var dccd_r := int(round(float(_tel.get("dccd_rear", 0.65)) * 100.0))
+	draw_string(font, Vector2(12, sy + 10), "Oil:%d° Clt:%d° IC:%d° Fuel:%.1fL Split:%d/%d" % [
+		int(round(oil_c)), int(round(clt_c)), int(round(ic_c)), fuel_v, dccd_f, dccd_r
+	], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.78, 0.88, 0.96))
 
 
 func _draw_assist_badge(font: Font, pos: Vector2, width: float, label: String, enabled: bool, active: bool, blink_on: bool, active_col: Color) -> void:

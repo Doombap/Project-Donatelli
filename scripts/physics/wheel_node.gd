@@ -38,6 +38,14 @@ var tire_temp_i: float = 55.0 ## Inner tread surface (C)
 var tire_temp_m: float = 55.0 ## Middle tread surface (C)
 var tire_temp_o: float = 55.0 ## Outer tread surface (C)
 var tire_temp_core: float = 52.0 ## Carcass core temperature (C)
+var tire_psi: float = 32.0 ## Live tire pressure (PSI, ideal-gas coupled to Core temp)
+var tire_cold_psi: float = 31.0
+var tire_opt_psi: float = 34.0
+var brake_temp_c: float = 140.0 ## Brake disc/pad temperature (C)
+var brake_fade_mult: float = 1.0 ## 1.0 nominal, drops >fade_temp_c
+var _brake_opt_temp_c: float = 300.0
+var _brake_fade_temp_c: float = 620.0
+var _static_toe_rad: float = 0.0
 
 var _shape_cast: ShapeCast3D
 var _wheel_visual: Node3D
@@ -76,7 +84,15 @@ func setup(body: RigidBody3D, cfg: VehicleConfig, wheel_visual_node: Node3D = nu
 	tire_stiffness_long = cfg.tire_stiffness_long
 	tire_stiffness_lat = cfg.tire_stiffness_lat
 	_static_camber_deg = cfg.static_camber_front_deg if is_front else cfg.static_camber_rear_deg
-	_roll_center_height = cfg.com_height_m * 0.42
+	var toe_deg := cfg.toe_front_deg if is_front else cfg.toe_rear_deg
+	# Positive toe_deg = toe-out: Left turns +deg (left), Right turns -deg (right)
+	_static_toe_rad = deg_to_rad(toe_deg) * (1.0 if is_left else -1.0)
+	_roll_center_height = cfg.com_height_m * (cfg.roll_center_front_ratio if is_front else cfg.roll_center_rear_ratio)
+	tire_cold_psi = cfg.cold_psi_front if is_front else cfg.cold_psi_rear
+	tire_opt_psi = cfg.optimal_psi
+	tire_psi = tire_cold_psi * ((tire_temp_core + 273.15) / (35.0 + 273.15))
+	_brake_opt_temp_c = cfg.brake_opt_temp_c
+	_brake_fade_temp_c = cfg.brake_fade_temp_c
 	var corner_mass := cfg.curb_weight_kg * (cfg.weight_distribution_front if is_front else (1.0 - cfg.weight_distribution_front)) * 0.5
 	_static_sag = clampf((corner_mass * 9.81) / maxf(spring_stiffness, 1000.0), max_travel * 0.25, max_travel * 0.58)
 	# Effective reflected wheel + half-shaft inertia for smooth 120 Hz integration
@@ -191,7 +207,7 @@ func update_suspension(dt: float, anti_roll_force: float) -> void:
 	if not _shape_cast.is_colliding():
 		is_grounded = false
 		compression = lerpf(compression, 0.0, clampf(dt * 12.0, 0.0, 1.0))
-		compression_vel = 0.0
+		compression_vel = lerpf(compression_vel, 0.0, clampf(dt * 14.0, 0.0, 1.0))
 		normal_load = 0.0
 		return
 
@@ -246,15 +262,17 @@ func update_tire_and_drive(
 	steer_rad: float,
 	lateral_grip_mult: float = 1.0
 ) -> void:
-	steer_angle = steer_rad if is_steerable else 0.0
+	steer_angle = (steer_rad if is_steerable else 0.0) + _static_toe_rad
 
 	if not is_grounded:
-		# Free wheel spin in air
-		var net_air_t := drive_torque - signf(angular_velocity) * (brake_torque + handbrake_torque + 4.0)
+		# Free wheel spin in air + brake disc cooling
+		var air_brake := brake_torque + handbrake_torque
+		var net_air_t := drive_torque - signf(angular_velocity) * (air_brake + 4.0)
 		angular_velocity += (net_air_t / _wheel_inertia) * dt
 		if absf(angular_velocity) < 0.2 and absf(drive_torque) < 5.0:
 			angular_velocity = 0.0
 		_patch_omega = angular_velocity
+		brake_temp_c = maxf(35.0, brake_temp_c - (brake_temp_c - 35.0) * 0.03 * dt)
 		last_tire_output.reset()
 		_update_visuals(dt, 0.0)
 		return
@@ -278,9 +296,21 @@ func update_tire_and_drive(
 	var relax_rate := clampf(maxf(absf(v_long), 4.0) / dyn_relax_m, 22.0, 120.0)
 	_smoothed_v_lat = lerpf(_smoothed_v_lat, v_lat, clampf(dt * relax_rate, 0.0, 1.0))
 
-	# 1. Update wheel angular velocity with continuous semi-implicit integration (never snap-lock to free_omega!)
+	# 1. Update brake disc temperature & fade, then integrate wheel angular velocity
 	var free_omega := v_long / maxf(radius, 0.1)
-	var total_brake := brake_torque + handbrake_torque
+	var raw_brake := brake_torque + handbrake_torque
+	var brake_power_kw := (raw_brake * brake_fade_mult * absf(angular_velocity)) * 0.001
+	var brake_airflow := 0.015 + clampf(absf(v_long) / 45.0, 0.0, 0.065)
+	brake_temp_c = clampf(brake_temp_c + (brake_power_kw * 0.42 - (brake_temp_c - 35.0) * brake_airflow) * dt, 35.0, 900.0)
+	if brake_temp_c < 90.0:
+		brake_fade_mult = lerpf(0.93, 1.00, clampf((brake_temp_c - 35.0) / 55.0, 0.0, 1.0))
+	elif brake_temp_c <= _brake_fade_temp_c:
+		var opt_t := 1.0 - clampf(absf(brake_temp_c - _brake_opt_temp_c) / 300.0, 0.0, 1.0)
+		brake_fade_mult = 1.00 + opt_t * 0.03
+	else:
+		brake_fade_mult = lerpf(1.00, 0.62, clampf((brake_temp_c - _brake_fade_temp_c) / 240.0, 0.0, 1.0))
+
+	var total_brake := raw_brake * brake_fade_mult
 	var k_tire := (tire_stiffness_long * normal_load * radius * radius) / maxf(absf(v_long), 2.5)
 	var k_imp := (k_tire * dt) / _wheel_inertia
 	var brake_sign := signf(angular_velocity) if absf(angular_velocity) > 0.05 else signf(v_long)
@@ -297,17 +327,22 @@ func update_tire_and_drive(
 	var long_relax_rate := clampf(maxf(absf(v_long), 7.5) / 0.075, 75.0, 180.0)
 	_patch_omega = lerpf(_patch_omega, angular_velocity, clampf(dt * long_relax_rate, 0.0, 1.0))
 
-	# SETA-style thermal grip & stiffness curve (cold=stiff/slippery, 75-95C=crisp peak, >95C=soft/greasy)
-	var temp_grip_mult := 1.02
-	var temp_stiff_mult := 1.00
+	# Live ideal-gas tire pressure + SETA thermal grip & stiffness curve
+	tire_psi = tire_cold_psi * ((tire_temp_core + 273.15) / (35.0 + 273.15))
+	var psi_err := tire_psi - tire_opt_psi
+	var psi_grip_mult := 1.0 - clampf((absf(psi_err) - 2.0) * 0.012, 0.0, 0.07)
+	var psi_stiff_mult := clampf(1.0 + psi_err * 0.016, 0.86, 1.12)
+
+	var temp_grip_mult := 1.02 * psi_grip_mult
+	var temp_stiff_mult := 1.00 * psi_stiff_mult
 	if tire_temp_c < 75.0:
 		var cold_t := clampf((tire_temp_c - 35.0) / 40.0, 0.0, 1.0)
-		temp_grip_mult = lerpf(0.93, 1.02, cold_t)
-		temp_stiff_mult = lerpf(1.07, 1.00, cold_t)
+		temp_grip_mult = lerpf(0.93, 1.02, cold_t) * psi_grip_mult
+		temp_stiff_mult = lerpf(1.07, 1.00, cold_t) * psi_stiff_mult
 	elif tire_temp_c > 95.0:
 		var hot_t := clampf((tire_temp_c - 95.0) / 30.0, 0.0, 1.0)
-		temp_grip_mult = lerpf(1.02, 0.90, hot_t)
-		temp_stiff_mult = lerpf(1.00, 0.78, hot_t)
+		temp_grip_mult = lerpf(1.02, 0.90, hot_t) * psi_grip_mult
+		temp_stiff_mult = lerpf(1.00, 0.78, hot_t) * psi_stiff_mult
 
 	# Dynamic suspension camber from per-car static setup + bump gain + steering caster + body roll
 	var side_sign := -1.0 if is_left else 1.0
@@ -350,9 +385,12 @@ func update_tire_and_drive(
 	var flex_heat := clampf(patch_speed / 25.0, 0.0, 1.4) * load_norm * 0.72
 
 	var c_deg := rad_to_deg(wheel_camber_rad)
-	var w_i := clampf(0.34 - c_deg * 0.065, 0.10, 0.64)
-	var w_o := clampf(0.34 + c_deg * 0.065, 0.10, 0.64)
-	var w_m := 0.36
+	# High PSI balloons center tread (M); low PSI overworks shoulders (I & O)
+	var shoulder_psi_bias := clampf(-psi_err * 0.018, -0.04, 0.08)
+	var center_psi_bias := clampf(psi_err * 0.025, -0.04, 0.10)
+	var w_i := clampf(0.34 - c_deg * 0.065 + shoulder_psi_bias, 0.10, 0.66)
+	var w_o := clampf(0.34 + c_deg * 0.065 + shoulder_psi_bias, 0.10, 0.66)
+	var w_m := clampf(0.36 + center_psi_bias, 0.22, 0.56)
 	var w_sum := w_i + w_m + w_o
 	w_i /= w_sum
 	w_m /= w_sum
