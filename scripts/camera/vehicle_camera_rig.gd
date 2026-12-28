@@ -34,6 +34,9 @@ var _look_pitch: float = 0.0
 var _orbit_yaw: float = 0.55
 var _orbit_pitch: float = 0.24
 var _chase_yaw_offset: float = 0.0
+var _chase_world_pos: Vector3 = Vector3.ZERO
+var _chase_world_yaw: float = 0.0
+var _chase_initialized: bool = false
 
 const BASE_FOV := 65.0
 const MAX_FOV := 80.5
@@ -61,6 +64,9 @@ func setup(vehicle: VehicleController, cfg: VehicleConfig) -> void:
 	camera.fov = BASE_FOV
 	camera.near = 0.06
 	camera.far = 2200.0
+	# Critical Godot 4 rule: a Camera3D updated in _process() via get_global_transform_interpolated()
+	# MUST disable its own physics interpolation to prevent double-interpolation jitter/tearing!
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(camera)
 	_update_cull_mask()
 	set_active(false)
@@ -77,12 +83,15 @@ func cycle_mode() -> void:
 	mode = ((mode + 1) % 5) as CamMode
 	_look_yaw = 0.0
 	_look_pitch = 0.0
+	_chase_initialized = false
 	_update_cull_mask()
 
 
 func _update_cull_mask() -> void:
 	if camera == null:
 		return
+	var is_exterior := (mode == CamMode.CHASE_NEAR or mode == CamMode.CHASE_FAR or mode == CamMode.EXTERIOR_ORBIT)
+	camera.top_level = is_exterior
 	# Exclude Visual Layer 2 (tire smoke) in interior cockpit camera so smoke never clips inside the cabin
 	if mode == CamMode.FIRST_PERSON:
 		camera.cull_mask = 0xFFFFF & ~(1 << 1)
@@ -128,11 +137,12 @@ func _process(dt: float) -> void:
 	var g_long := clampf(_vehicle.local_accel.z / 9.81, -2.5, 2.5)
 	var g_lat := clampf(_vehicle.local_accel.x / 9.81, -2.5, 2.5)
 
-	# 1. Dynamic non-linear FOV (uses per-car seat_fov_deg in cockpit -> +15 deg at 240 km/h)
+	# 1. Dynamic non-linear FOV (disable abrupt shift accel_kick in exterior chase cameras to eliminate shift jolt)
 	var base_fov := seat_fov_deg if mode == CamMode.FIRST_PERSON else BASE_FOV
 	var speed_t := clampf(speed_kmh / 240.0, 0.0, 1.0)
 	var non_linear_t := pow(speed_t, 1.35)
-	var accel_kick := clampf(-g_long * 2.0, -1.5, 3.2)
+	var is_ext := (mode == CamMode.CHASE_NEAR or mode == CamMode.CHASE_FAR or mode == CamMode.EXTERIOR_ORBIT)
+	var accel_kick := 0.0 if is_ext else clampf(-g_long * 2.0, -1.5, 3.2)
 	var target_fov := clampf(lerpf(base_fov, base_fov + 15.5, non_linear_t) + accel_kick, 38.0, 96.0)
 	camera.fov = lerpf(camera.fov, target_fov, clampf(dt * 6.5, 0.0, 1.0))
 
@@ -197,32 +207,53 @@ func _process(dt: float) -> void:
 			camera.rotation = Vector3(-0.05, _look_yaw * 0.5, _head_roll * 0.5)
 		CamMode.EXTERIOR_ORBIT:
 			var dist := _config.length_m * 1.45
-			var target_center := Vector3(0.0, _config.height_m * 0.52, 0.0)
-			var cam_local := target_center + Vector3(
-				sin(_orbit_yaw) * cos(_orbit_pitch) * dist,
+			var car_xf := _vehicle.get_global_transform_interpolated()
+			var car_pos := car_xf.origin
+			var target_center := car_pos + Vector3(0.0, _config.height_m * 0.52, 0.0)
+			var car_yaw := atan2(-car_xf.basis.z.x, -car_xf.basis.z.z)
+			var orb_yaw := car_yaw + _orbit_yaw
+			var cam_world := target_center + Vector3(
+				sin(orb_yaw) * cos(_orbit_pitch) * dist,
 				sin(_orbit_pitch) * dist,
-				cos(_orbit_yaw) * cos(_orbit_pitch) * dist
+				cos(orb_yaw) * cos(_orbit_pitch) * dist
 			)
-			camera.position = camera.position.lerp(cam_local, clampf(dt * 12.0, 0.0, 1.0))
-			camera.look_at(_vehicle.to_global(target_center), Vector3.UP)
+			camera.global_position = cam_world
+			camera.look_at(target_center, Vector3.UP)
 
 
 func _apply_chase_cam(dt: float, dist_mult: float, height_mult: float, speed_kmh: float) -> void:
-	# Smooth velocity-aligned yaw lag so slip angle, body roll, and rotation read clearly in corners
+	# World-space decoupled chase camera locked to interpolated physics transform:
+	# - Zero chassis pitch/roll/shift jolt
+	# - Zero physics-vs-render frame jitter / rear-bumper tearing!
+	var car_xf := _vehicle.get_global_transform_interpolated()
+	var car_pos := car_xf.origin
+	var fwd_flat := -car_xf.basis.z
+	fwd_flat.y = 0.0
+	if fwd_flat.length_squared() < 0.001:
+		fwd_flat = Vector3.FORWARD
+	else:
+		fwd_flat = fwd_flat.normalized()
+	var car_yaw := atan2(fwd_flat.x, fwd_flat.z)
+
 	var target_slip_yaw := 0.0
 	if speed_kmh > 10.0 and _vehicle != null:
-		var lv := _vehicle.global_transform.basis.inverse() * _vehicle.linear_velocity
+		var lv := car_xf.basis.inverse() * _vehicle.linear_velocity
 		if -lv.z > 2.0:
 			var slip := atan2(lv.x, maxf(-lv.z, 2.0))
-			target_slip_yaw = -clampf(slip * 0.65, -0.45, 0.45)
-	_chase_yaw_offset = lerpf(_chase_yaw_offset, target_slip_yaw, clampf(dt * 5.0, 0.0, 1.0))
+			target_slip_yaw = -clampf(slip * 0.55, -0.42, 0.42)
+	_chase_yaw_offset = lerpf(_chase_yaw_offset, target_slip_yaw, 1.0 - exp(-6.0 * dt))
 
-	var g_long := clampf(_vehicle.local_accel.z / 9.81, -2.5, 2.5)
-	var g_dist_offset := clampf(-g_long * 0.34, -0.40, 0.36)
-	var back_dist := _config.length_m * dist_mult + clampf(speed_kmh / 200.0, 0.0, 0.75) + g_dist_offset
+	var target_yaw := car_yaw + _look_yaw + _chase_yaw_offset
+	if not _chase_initialized:
+		_chase_world_yaw = target_yaw
+		_chase_initialized = true
+	else:
+		_chase_world_yaw = lerp_angle(_chase_world_yaw, target_yaw, 1.0 - exp(-10.0 * dt))
+
+	var back_dist := _config.length_m * dist_mult + clampf(speed_kmh / 220.0, 0.0, 0.65)
 	var cam_height := _config.height_m * height_mult
-	var yaw := _look_yaw + _chase_yaw_offset
-	var rotated_back := Vector3(sin(yaw) * back_dist, cam_height, cos(yaw) * back_dist)
-	var local_target := rotated_back + Vector3(-_vehicle.input_steer * 0.35, 0.0, 0.0)
-	camera.position = camera.position.lerp(local_target, clampf(dt * 7.5, 0.0, 1.0))
-	camera.look_at(_vehicle.to_global(Vector3(0.0, _config.height_m * 0.52, -2.0)), Vector3.UP)
+	var flat_dir := Vector3(sin(_chase_world_yaw), 0.0, cos(_chase_world_yaw))
+	# Anchor camera directly to interpolated car_pos (no trailing position lag = zero tearing!)
+	camera.global_position = car_pos - flat_dir * back_dist + Vector3(0.0, cam_height, 0.0)
+	var look_target := car_pos + flat_dir * 2.2 + Vector3(0.0, _config.height_m * 0.52, 0.0)
+	camera.look_at(look_target, Vector3.UP)

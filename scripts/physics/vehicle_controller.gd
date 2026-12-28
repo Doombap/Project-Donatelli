@@ -29,6 +29,7 @@ var config: VehicleConfig
 var drivetrain: VehicleDrivetrain
 var wheels: Array[VehicleWheel] = [] ## [FL, FR, RL, RR]
 var _handbrake_state: float = 0.0 ## Smoothed 0..1 handbrake engagement / grip recovery state
+var _caster_steer_rad: float = 0.0 ## Damped passive caster self-aligning rack angle
 
 # Assists & state (ESC off by default so true FWD/RWD/AWD handling shines through; toggle with [V])
 var abs_enabled: bool = true
@@ -636,18 +637,20 @@ func _physics_process(dt: float) -> void:
 			angular_velocity = angular_velocity.lerp(Vector3.ZERO, clampf(dt * 18.0, 0.0, 1.0))
 		return
 
-	# 2. TCS (Traction Control System) — gentle intervention only on excessive wheelspin
+	# 2. TCS (Traction Control System) — positive wheelspin only (never triggers on handbrake/braking!)
 	var tcs_cut := 0.0
 	_tcs_hold = maxf(0.0, _tcs_hold - dt)
-	if tcs_enabled and input_throttle > 0.25 and speed_mps > 4.0:
+	if tcs_enabled and input_throttle > 0.25 and speed_mps > 4.0 and input_handbrake < 0.2:
 		var max_driven_slip := 0.0
 		if config.front_torque_split > 0.05:
-			max_driven_slip = maxf(max_driven_slip, maxf(absf(wheels[0].last_tire_output.slip_ratio), absf(wheels[1].last_tire_output.slip_ratio)))
+			max_driven_slip = maxf(max_driven_slip, maxf(wheels[0].last_tire_output.slip_ratio, wheels[1].last_tire_output.slip_ratio))
 		if config.rear_torque_split > 0.05:
-			max_driven_slip = maxf(max_driven_slip, maxf(absf(wheels[2].last_tire_output.slip_ratio), absf(wheels[3].last_tire_output.slip_ratio)))
-		if max_driven_slip > config.tcs_slip_threshold:
+			max_driven_slip = maxf(max_driven_slip, maxf(wheels[2].last_tire_output.slip_ratio, wheels[3].last_tire_output.slip_ratio))
+		var surf_id := wheels[2].current_surface.surface_id
+		var tcs_thresh := config.tcs_slip_threshold * (1.45 if surf_id in ["dirt", "gravel", "ice"] else 1.0)
+		if max_driven_slip > tcs_thresh:
 			_tcs_hold = 0.16
-			tcs_cut = clampf((max_driven_slip - (config.tcs_slip_threshold - 0.02)) * 0.75, 0.0, 0.28)
+			tcs_cut = clampf((max_driven_slip - (tcs_thresh - 0.02)) * 0.75, 0.0, 0.28)
 	tcs_active = _tcs_hold > 0.0
 
 	# 3. Rally Handbrake engagement + smooth grip recovery & AWD rear decoupling
@@ -687,7 +690,8 @@ func _physics_process(dt: float) -> void:
 
 	var front_brake_t := eff_brake * config.max_brake_torque_nm * config.front_brake_bias
 	var rear_brake_t := eff_brake * config.max_brake_torque_nm * (1.0 - config.front_brake_bias)
-	var hb_torque := _handbrake_state * config.max_brake_torque_nm * handbrake_rear_brake_torque_mult
+	# Mechanical handbrake caliper releases immediately when dropped; _handbrake_state smooths only rear lateral grip recovery
+	var hb_torque := (input_handbrake * config.max_brake_torque_nm * handbrake_rear_brake_torque_mult) if input_handbrake > 0.5 else 0.0
 	var rear_lat_grip_mult := lerpf(1.0, handbrake_rear_lat_grip_mult, _handbrake_state)
 
 	_abs_hold = maxf(0.0, _abs_hold - dt)
@@ -703,18 +707,39 @@ func _physics_process(dt: float) -> void:
 				brake_per_wheel[i] *= pulse
 	abs_active = _abs_hold > 0.0
 
-	# 5. Single clean Ackermann steering pipeline + realistic caster self-aligning nudge on gamepad
-	var max_steer_rad := deg_to_rad(config.max_steer_deg)
+	# 5. Speed-sensitive realistic Ackermann steering (hands-off returns cleanly to 0 deg!)
+	# Low speed (<55 km/h) keeps full lock for drifting/tight turns; above 55 km/h trims smoothly (~6 deg at 120 km/h)
+	var speed_kmh_steer := speed_mps * 3.6
+	var speed_steer_mult := 1.0
+	if input_mgr != null:
+		speed_steer_mult = lerpf(1.0, 0.42, clampf((speed_kmh_steer - 55.0) / 130.0, 0.0, 1.0))
+	else:
+		speed_steer_mult = 1.0 / (1.0 + pow(maxf(speed_kmh_steer - 18.0, 0.0) / 48.0, 1.40))
+		speed_steer_mult = clampf(speed_steer_mult, 0.14, 1.0)
+	var max_steer_rad := deg_to_rad(config.max_steer_deg) * speed_steer_mult
 	var steer_rad := input_steer * max_steer_rad
-	if gamepad_countersteer_assist and not handbrake_active and input_clutch < 0.25 and input_mgr != null and input_mgr.active_input_source == "Gamepad":
-		if speed_mps > 7.0 and absf(forward_speed) > 4.0:
-			var slide_ang := atan2(local_vel.x, absf(forward_speed))
-			# True countersteer direction: +local_vel.x (sliding right) requires -steer_rad (steer right to align with velocity)
-			if absf(slide_ang) > deg_to_rad(8.0):
-				var front_mz := wheels[0].last_tire_output.aligning_torque + wheels[1].last_tire_output.aligning_torque
-				var mz_nudge := clampf(front_mz * 0.0008, -0.09, 0.09)
-				var excess := slide_ang - signf(slide_ang) * deg_to_rad(8.0)
-				steer_rad = clampf(steer_rad - clampf(excess * 0.24, -0.14, 0.14) + mz_nudge, -max_steer_rad, max_steer_rad)
+
+	# Damped mechanical caster trail self-alignment (rate-limited steering rack, zero instant snap!)
+	var target_caster := 0.0
+	var max_caster := maxf(max_steer_rad, deg_to_rad(config.max_steer_deg) * 0.85)
+	if gamepad_countersteer_assist and not handbrake_active and speed_mps > 5.0 and forward_speed > 2.0:
+		var slip_rad := atan2(local_vel.x, maxf(forward_speed, 1.0))
+		var slip_deg := absf(rad_to_deg(slip_rad))
+		if slip_deg > 6.5 and absf(input_steer) < 0.40:
+			var hands_off_w := pow(1.0 - clampf(absf(input_steer) / 0.40, 0.0, 1.0), 1.6)
+			var slip_w := clampf((slip_deg - 6.5) / 14.0, 0.0, 1.0)
+			# Align toward velocity vector with yaw-rate damping so recovery settles smoothly without pendulum snap
+			var desired_align := -slip_rad * 1.0 - angular_velocity.y * 0.08
+			target_caster = clampf(desired_align, -max_caster, max_caster) * hands_off_w * slip_w
+	var rack_rate := 3.6 if absf(target_caster) > absf(_caster_steer_rad) else 4.2
+	_caster_steer_rad = move_toward(_caster_steer_rad, target_caster, dt * rack_rate)
+	steer_rad = clampf(steer_rad + _caster_steer_rad, -max_caster, max_caster)
+
+	# Subtle pneumatic-trail self-aligning feel while actively steering
+	if not handbrake_active and absf(input_steer) > 0.05 and speed_mps > 8.0 and absf(forward_speed) > 5.0:
+		var front_mz := wheels[0].last_tire_output.aligning_torque + wheels[1].last_tire_output.aligning_torque
+		var mz_nudge := clampf(front_mz * 0.00035, -0.04, 0.04)
+		steer_rad = clampf(steer_rad + mz_nudge, -max_steer_rad, max_steer_rad)
 
 	# True trigonometric Ackermann geometry from wheelbase L and front track W
 	var steer_fl := steer_rad
@@ -732,14 +757,14 @@ func _physics_process(dt: float) -> void:
 			steer_fl = -outer_ang
 			steer_fr = -inner_ang
 
-	# ESC (Electronic Stability Control): compares desired vs actual yaw rate and brakes front-outer wheel if spinning
+	# ESC (Electronic Stability Control): catches unintended spinouts without killing deliberate throttle drifts
 	_esc_hold = maxf(0.0, _esc_hold - dt)
-	if esc_enabled and speed_mps > 9.0 and absf(input_handbrake) < 0.2:
+	if esc_enabled and speed_mps > 11.0 and absf(input_handbrake) < 0.2 and input_throttle < 0.75:
 		var desired_yaw := (forward_speed * tan(steer_rad)) / maxf(config.wheelbase_m, 1.5)
 		var yaw_error := angular_velocity.y - desired_yaw
-		if absf(yaw_error) > 0.42:
+		if absf(yaw_error) > 0.72:
 			_esc_hold = 0.16
-			var esc_brake := clampf((absf(yaw_error) - 0.38) * 1800.0, 0.0, config.max_brake_torque_nm * 0.45)
+			var esc_brake := clampf((absf(yaw_error) - 0.65) * 1400.0, 0.0, config.max_brake_torque_nm * 0.35)
 			if yaw_error > 0.0:
 				# Spinning left -> brake front-right (outer) wheel to pull nose straight
 				brake_per_wheel[1] += esc_brake
@@ -748,10 +773,24 @@ func _physics_process(dt: float) -> void:
 				brake_per_wheel[0] += esc_brake
 	esc_active = _esc_hold > 0.0
 
-	wheels[0].update_tire_and_drive(dt, drive_torques[0], brake_per_wheel[0], 0.0, steer_fl, 1.0)
-	wheels[1].update_tire_and_drive(dt, drive_torques[1], brake_per_wheel[1], 0.0, steer_fr, 1.0)
-	wheels[2].update_tire_and_drive(dt, drive_torques[2], brake_per_wheel[2], hb_torque, 0.0, rear_lat_grip_mult)
-	wheels[3].update_tire_and_drive(dt, drive_torques[3], brake_per_wheel[3], hb_torque, 0.0, rear_lat_grip_mult)
+	var active_drive_pedal := drivetrain.throttle_load
+	wheels[0].update_tire_and_drive(dt, drive_torques[0], brake_per_wheel[0], 0.0, steer_fl, 1.0, active_drive_pedal)
+	wheels[1].update_tire_and_drive(dt, drive_torques[1], brake_per_wheel[1], 0.0, steer_fr, 1.0, active_drive_pedal)
+	wheels[2].update_tire_and_drive(dt, drive_torques[2], brake_per_wheel[2], hb_torque, 0.0, rear_lat_grip_mult, active_drive_pedal)
+	wheels[3].update_tire_and_drive(dt, drive_torques[3], brake_per_wheel[3], hb_torque, 0.0, rear_lat_grip_mult, active_drive_pedal)
+
+	# Full-stop static handbrake hold: brings car to a complete 0.0 km/h stop when holding handbrake
+	if handbrake_active and active_drive_pedal < 0.08:
+		if speed_mps < 2.2:
+			var stop_rate := lerpf(6.5, 22.0, clampf(1.0 - speed_mps / 2.2, 0.0, 1.0))
+			linear_velocity = linear_velocity.lerp(Vector3(0.0, linear_velocity.y, 0.0), clampf(dt * stop_rate, 0.0, 1.0))
+			angular_velocity = angular_velocity.lerp(Vector3.ZERO, clampf(dt * stop_rate, 0.0, 1.0))
+			if speed_mps < 0.08:
+				linear_velocity.x = 0.0
+				linear_velocity.z = 0.0
+	# Static hold when stopped with no pedal input (zero idle creep in any gear)
+	elif active_drive_pedal < 0.02 and drivetrain.rpm < config.idle_rpm + 350.0 and speed_mps < 0.40:
+		linear_velocity = linear_velocity.lerp(Vector3(0.0, linear_velocity.y, 0.0), clampf(dt * 14.0, 0.0, 1.0))
 
 	# 6. Pitch-sensitive Aerodynamics (Drag + Front/Rear Downforce)
 	last_aero_front_n = 0.0
