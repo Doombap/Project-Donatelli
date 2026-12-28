@@ -35,7 +35,7 @@ static func get_preset(id: String) -> SurfaceData:
 		"dry_asphalt":
 			s.display_name = "Dry Asphalt"
 			s.grip_multiplier = 1.00
-			s.sliding_grip_ratio = 0.90
+			s.sliding_grip_ratio = 0.76
 			s.slip_stiffness_multiplier = 1.05
 			s.rolling_resistance = 0.013
 			s.roughness_amplitude = 0.003
@@ -56,10 +56,10 @@ static func get_preset(id: String) -> SurfaceData:
 			s.audio_profile = "wet"
 		"dirt":
 			s.display_name = "Dirt"
-			s.grip_multiplier = 0.55
+			s.grip_multiplier = 0.62
 			s.sliding_grip_ratio = 0.85
-			s.slip_stiffness_multiplier = 0.50
-			s.rolling_resistance = 0.055
+			s.slip_stiffness_multiplier = 0.58
+			s.rolling_resistance = 0.032
 			s.roughness_amplitude = 0.014
 			s.roughness_frequency = 11.0
 			s.particle_color = Color(0.54, 0.40, 0.26, 0.55)
@@ -67,10 +67,10 @@ static func get_preset(id: String) -> SurfaceData:
 			s.audio_profile = "dirt"
 		"gravel":
 			s.display_name = "Gravel"
-			s.grip_multiplier = 0.62
+			s.grip_multiplier = 0.68
 			s.sliding_grip_ratio = 0.88
-			s.slip_stiffness_multiplier = 0.55
-			s.rolling_resistance = 0.045
+			s.slip_stiffness_multiplier = 0.62
+			s.rolling_resistance = 0.028
 			s.roughness_amplitude = 0.020
 			s.roughness_frequency = 22.0
 			s.particle_color = Color(0.62, 0.58, 0.52, 0.60)

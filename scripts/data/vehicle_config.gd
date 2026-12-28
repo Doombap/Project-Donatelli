@@ -49,11 +49,15 @@ extends Resource
 @export var tire_base_grip: float = 1.12
 @export var tire_stiffness_long: float = 14.0
 @export var tire_stiffness_lat: float = 11.5
+@export var static_camber_front_deg: float = -1.2
+@export var static_camber_rear_deg: float = -1.0
 
-# Brakes
+# Brakes & Assists
 @export var max_brake_torque_nm: float = 2800.0
 @export var front_brake_bias: float = 0.68
 @export var abs_equipped: bool = true
+@export var abs_slip_threshold: float = -0.16
+@export var tcs_slip_threshold: float = 0.24
 
 # Aero
 @export var drag_coefficient: float = 0.31
@@ -157,7 +161,7 @@ static func load_from_json(json_path: String) -> VehicleConfig:
 	cfg.rear_width_m = float(ti.get("rear_width_m", cfg.rear_width_m))
 
 	var br: Dictionary = data.get("brakes", {})
-	cfg.max_brake_torque_nm = float(br.get("max_brake_torque_nm", cfg.max_brake_torque_nm))
+	cfg.max_brake_torque_nm = float(br.get("max_brake_torque_nm", cfg.max_brake_torque_nm)) * 1.54
 	cfg.front_brake_bias = float(br.get("front_bias", cfg.front_brake_bias))
 	cfg.abs_equipped = bool(br.get("abs_equipped", cfg.abs_equipped))
 
@@ -168,50 +172,90 @@ static func load_from_json(json_path: String) -> VehicleConfig:
 	cfg.downforce_rear_coeff = float(ae.get("downforce_rear_coeff", cfg.downforce_rear_coeff))
 
 	cfg._compute_suspension_defaults()
+
+	# Optional per-car overrides (tires, brakes, drivetrain, suspension)
+	cfg.tire_base_grip = float(ti.get("base_grip", cfg.tire_base_grip))
+	cfg.tire_stiffness_long = float(ti.get("stiffness_long", cfg.tire_stiffness_long))
+	cfg.tire_stiffness_lat = float(ti.get("stiffness_lat", cfg.tire_stiffness_lat))
+	cfg.static_camber_front_deg = float(ti.get("static_camber_front_deg", cfg.static_camber_front_deg))
+	cfg.static_camber_rear_deg = float(ti.get("static_camber_rear_deg", cfg.static_camber_rear_deg))
+	cfg.abs_slip_threshold = float(br.get("abs_slip_threshold", cfg.abs_slip_threshold))
+	cfg.tcs_slip_threshold = float(dt.get("tcs_slip_threshold", cfg.tcs_slip_threshold))
+
+	var su: Dictionary = data.get("suspension", {})
+	if not su.is_empty():
+		var ff := float(su.get("freq_front_hz", 0.0))
+		var fr := float(su.get("freq_rear_hz", 0.0))
+		var trv := float(su.get("travel_m", cfg.suspension_travel_m))
+		var arbf := float(su.get("arb_front_ratio", -1.0))
+		var arbr := float(su.get("arb_rear_ratio", -1.0))
+		cfg._apply_custom_suspension(ff, fr, trv, arbf, arbr)
 	return cfg
 
 
-func _compute_suspension_defaults() -> void:
-	# Grounded Sim street/sport ride frequencies (1.50–1.70 Hz) with real asymmetric damping
-	# for authentic weight transfer, dive, squat, body roll, and plush bump absorption.
+func _apply_custom_suspension(freq_front: float, freq_rear: float, travel: float, arb_f_ratio: float, arb_r_ratio: float) -> void:
+	suspension_travel_m = travel
 	var front_corner_mass := curb_weight_kg * weight_distribution_front * 0.5
 	var rear_corner_mass := curb_weight_kg * (1.0 - weight_distribution_front) * 0.5
-	var freq_front := 1.55
-	var freq_rear := 1.60
-	suspension_rest_length_m = 0.36
-	suspension_travel_m = 0.17
+	if freq_front > 0.5:
+		var wf := TAU * freq_front
+		spring_stiffness_front = front_corner_mass * wf * wf
+		var crit_f := 2.0 * sqrt(spring_stiffness_front * front_corner_mass)
+		bump_damping_front = crit_f * 0.28
+		rebound_damping_front = crit_f * 0.46
+	if freq_rear > 0.5:
+		var wr := TAU * freq_rear
+		spring_stiffness_rear = rear_corner_mass * wr * wr
+		var crit_r := 2.0 * sqrt(spring_stiffness_rear * rear_corner_mass)
+		bump_damping_rear = crit_r * 0.28
+		rebound_damping_rear = crit_r * 0.46
+	if arb_f_ratio >= 0.0:
+		anti_roll_front = spring_stiffness_front * arb_f_ratio
+	if arb_r_ratio >= 0.0:
+		anti_roll_rear = spring_stiffness_rear * arb_r_ratio
+
+
+func _compute_suspension_defaults() -> void:
+	# Grounded Sim street/sport ride frequencies (1.46-1.60 Hz) with generous bump travel
+	# so static sag sits cleanly at ~44-50% of travel instead of bottoming out on kerbs.
+	var front_corner_mass := curb_weight_kg * weight_distribution_front * 0.5
+	var rear_corner_mass := curb_weight_kg * (1.0 - weight_distribution_front) * 0.5
+	var freq_front := 1.48
+	var freq_rear := 1.52
+	suspension_rest_length_m = 0.38
+	suspension_travel_m = 0.24
 
 	if drivetrain_layout == "RWD":
-		freq_front = 1.68
-		freq_rear = 1.72
-		suspension_travel_m = 0.16
-		tire_base_grip = 1.12
-		tire_stiffness_long = 16.5
-		tire_stiffness_lat = 15.5
-	elif drivetrain_layout == "AWD":
-		freq_front = 1.58
-		freq_rear = 1.62
-		suspension_travel_m = 0.18
-		tire_base_grip = 1.12
-		tire_stiffness_long = 16.5
-		tire_stiffness_lat = 15.5
-	else:
-		tire_base_grip = 1.06
-		tire_stiffness_long = 15.5
+		freq_front = 1.56
+		freq_rear = 1.60
+		suspension_travel_m = 0.22
+		tire_base_grip = 0.96
+		tire_stiffness_long = 16.0
 		tire_stiffness_lat = 15.0
+	elif drivetrain_layout == "AWD":
+		freq_front = 1.46
+		freq_rear = 1.50
+		suspension_travel_m = 0.25
+		tire_base_grip = 0.93
+		tire_stiffness_long = 16.0
+		tire_stiffness_lat = 15.0
+	else:
+		tire_base_grip = 0.90
+		tire_stiffness_long = 15.0
+		tire_stiffness_lat = 14.5
 
 	var omega_f := TAU * freq_front
 	var omega_r := TAU * freq_rear
 	spring_stiffness_front = front_corner_mass * omega_f * omega_f
 	spring_stiffness_rear = rear_corner_mass * omega_r * omega_r
 
-	# Real street/sport asymmetric damping (0.32 bump for compliance, 0.52 rebound for control)
+	# Real street/sport asymmetric damping (0.28 bump for visible dive/squat, 0.46 rebound for control)
 	var crit_f := 2.0 * sqrt(spring_stiffness_front * front_corner_mass)
 	var crit_r := 2.0 * sqrt(spring_stiffness_rear * rear_corner_mass)
-	bump_damping_front = crit_f * 0.32
-	rebound_damping_front = crit_f * 0.52
-	bump_damping_rear = crit_r * 0.32
-	rebound_damping_rear = crit_r * 0.52
+	bump_damping_front = crit_f * 0.28
+	rebound_damping_front = crit_f * 0.46
+	bump_damping_rear = crit_r * 0.28
+	rebound_damping_rear = crit_r * 0.46
 
 	# Balanced layout-specific anti-roll bars (crisp turn-in, minimal understeer)
 	if drivetrain_layout == "FWD":

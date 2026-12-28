@@ -19,11 +19,11 @@ signal telemetry_updated(telemetry: Dictionary)
 @export var handbrake_recovery_time_s: float = 0.42 ## Smooth grip recovery duration on release
 
 @export_group("Chassis & Body Roll Tuning")
-@export var com_height_scale: float = 0.92 ## Realistic CoM height for authentic weight transfer, dive, squat & roll
-@export var anti_roll_scale: float = 1.0 ## Multiplier for front/rear anti-roll bar stiffness
+@export var com_height_scale: float = 0.78 ## Planted CoM height prevents rollover while allowing visible weight transfer
+@export var anti_roll_scale: float = 0.72 ## Balanced ARB allows natural 3-4 deg cornering roll so car feels heavy
 @export var spring_stiffness_scale: float = 1.0 ## Multiplier for suspension spring stiffness
 @export var damper_scale: float = 1.0 ## Multiplier for bump & rebound damping
-@export var gamepad_countersteer_assist: bool = false ## Optional slide-only counter-steer assist (off by default)
+@export var gamepad_countersteer_assist: bool = true ## Subtle caster self-aligning torque on gamepad during real slides (>8 deg)
 
 var config: VehicleConfig
 var drivetrain: VehicleDrivetrain
@@ -37,6 +37,9 @@ var esc_enabled: bool = false
 var abs_active: bool = false
 var tcs_active: bool = false
 var esc_active: bool = false
+var _abs_hold: float = 0.0
+var _tcs_hold: float = 0.0
+var _esc_hold: float = 0.0
 var headlights_on: bool = false
 var handbrake_active: bool = false
 var brake_lights_on: bool = false
@@ -46,17 +49,22 @@ var input_throttle: float = 0.0
 var input_brake: float = 0.0
 var input_steer: float = 0.0
 var input_handbrake: float = 0.0
+var input_clutch: float = 0.0
 
 # G-force tracking for camera & telemetry
 var local_accel: Vector3 = Vector3.ZERO
-var _prev_local_vel: Vector3 = Vector3.ZERO
+var _prev_global_vel: Vector3 = Vector3.ZERO
 var _impact_g: float = 0.0
+var _shift_rumble_timer: float = 0.0
+var _shift_rumble_amp: float = 0.0
+var _shift_quality_timer: float = 0.0
 var _spawn_transform: Transform3D
 
 # Subsystems
 var model_root: Node3D
 var steering_wheel_node: Node3D
 var _steering_wheel_base_rot: Vector3 = Vector3.ZERO
+var _visual_steer: float = 0.0
 var _rpm_needle_pivot: Node3D
 var _rpm_needle_base_rot: Vector3 = Vector3.ZERO
 var _speed_needle_pivot: Node3D
@@ -120,7 +128,7 @@ func load_vehicle(preset_key: String) -> void:
 	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	linear_damp = 0.01
 	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
-	angular_damp = 0.06
+	angular_damp = 0.12
 
 	# Clear previous dynamic children if reloading
 	for child in get_children():
@@ -138,13 +146,13 @@ func load_vehicle(preset_key: String) -> void:
 	_build_driver_rig()
 	input_mgr = VehicleInputManager.new()
 	input_mgr.name = "VehicleInputManager"
-	# Single clean steering pipeline: non-linear speed lock keeps front tires in peak grip sweet spot.
-	input_mgr.steer_gamma = 1.25
-	input_mgr.speed_steer_min_scale = 0.13
-	input_mgr.speed_steer_max_kmh = 200.0
-	input_mgr.steer_smoothing = 11.0
-	input_mgr.steer_return_smoothing = 16.0
 	add_child(input_mgr)
+	# Single clean steering pipeline: calm gamepad center precision + organic steering speed.
+	input_mgr.steer_gamma = 1.65
+	input_mgr.speed_steer_min_scale = 0.14
+	input_mgr.speed_steer_max_kmh = 185.0
+	input_mgr.steer_smoothing = 4.5
+	input_mgr.steer_return_smoothing = 6.5
 
 
 func _build_chassis_collider() -> void:
@@ -454,17 +462,8 @@ func _build_steering_and_dashboard() -> void:
 
 
 func _build_lights() -> void:
-	# Headlights mounted cleanly at front (-Z)
-	for side in [-1.0, 1.0]:
-		var spot := SpotLight3D.new()
-		spot.position = Vector3(side * config.width_m * 0.34, 0.62, -config.length_m * 0.48)
-		spot.spot_range = 65.0
-		spot.spot_angle = 32.0
-		spot.light_energy = 4.5
-		spot.light_color = Color(1.0, 0.96, 0.88)
-		spot.visible = headlights_on
-		add_child(spot)
-		_headlights.append(spot)
+	# Headlight/taillight meshes removed so GLB bodies stay clean.
+	pass
 
 
 func _build_camera_and_audio() -> void:
@@ -589,10 +588,12 @@ func _physics_process(dt: float) -> void:
 	var forward_speed := -local_vel.z # Godot forward is -Z
 	var speed_mps := linear_velocity.length()
 
-	# Smoothed G-force calculation (eliminates camera head jitter)
-	var raw_accel := (local_vel - _prev_local_vel) / maxf(dt, 0.0001)
-	local_accel = local_accel.lerp(raw_accel, clampf(dt * 12.0, 0.0, 1.0))
-	_prev_local_vel = local_vel
+	# True chassis-frame acceleration (global velocity derivative projected to body frame,
+	# preserving real centripetal cornering G without rotating-frame yaw-snap artifacts)
+	var world_accel := (linear_velocity - _prev_global_vel) / maxf(dt, 0.0001)
+	var raw_accel := global_transform.basis.inverse() * world_accel
+	local_accel = local_accel.lerp(raw_accel, clampf(dt * 14.0, 0.0, 1.0))
+	_prev_global_vel = linear_velocity
 	_impact_g = maxf(0.0, _impact_g - dt * 12.0)
 
 	# Anti-sink floor guard: if a hard wall impact ever clips a corner below ground, recover cleanly
@@ -622,16 +623,17 @@ func _physics_process(dt: float) -> void:
 
 	# 2. TCS (Traction Control System) — gentle intervention only on excessive wheelspin
 	var tcs_cut := 0.0
-	tcs_active = false
+	_tcs_hold = maxf(0.0, _tcs_hold - dt)
 	if tcs_enabled and input_throttle > 0.25 and speed_mps > 4.0:
 		var max_driven_slip := 0.0
 		if config.front_torque_split > 0.05:
 			max_driven_slip = maxf(max_driven_slip, maxf(absf(wheels[0].last_tire_output.slip_ratio), absf(wheels[1].last_tire_output.slip_ratio)))
 		if config.rear_torque_split > 0.05:
 			max_driven_slip = maxf(max_driven_slip, maxf(absf(wheels[2].last_tire_output.slip_ratio), absf(wheels[3].last_tire_output.slip_ratio)))
-		if max_driven_slip > 0.55:
-			tcs_active = true
-			tcs_cut = clampf((max_driven_slip - 0.52) * 0.70, 0.0, 0.25)
+		if max_driven_slip > config.tcs_slip_threshold:
+			_tcs_hold = 0.16
+			tcs_cut = clampf((max_driven_slip - (config.tcs_slip_threshold - 0.02)) * 0.75, 0.0, 0.28)
+	tcs_active = _tcs_hold > 0.0
 
 	# 3. Rally Handbrake engagement + smooth grip recovery & AWD rear decoupling
 	if input_handbrake > 0.5:
@@ -647,7 +649,21 @@ func _physics_process(dt: float) -> void:
 		wheels[2].angular_velocity,
 		wheels[3].angular_velocity,
 	])
-	var drive_torques := drivetrain.step(dt, input_throttle, input_brake, forward_speed, wheel_omegas, tcs_cut, _handbrake_state)
+	_shift_rumble_timer = maxf(0.0, _shift_rumble_timer - dt)
+	_shift_quality_timer = maxf(0.0, _shift_quality_timer - dt)
+	var drive_torques := drivetrain.step(dt, input_throttle, input_brake, forward_speed, wheel_omegas, tcs_cut, _handbrake_state, input_clutch, speed_mps)
+	if drivetrain.shift_clunk_event:
+		_shift_rumble_timer = 0.055
+		_shift_rumble_amp = 0.16
+		if speed_mps > 2.0:
+			apply_torque_impulse(global_transform.basis.x * (-mass * 0.14))
+	if drivetrain.shift_finish_event:
+		_shift_quality_timer = 1.25
+		var sev := drivetrain.last_shift_severity
+		_shift_rumble_timer = lerpf(0.06, 0.18, sev)
+		_shift_rumble_amp = sev
+		if speed_mps > 2.0:
+			apply_torque_impulse(global_transform.basis.x * (-mass * lerpf(0.10, 0.58, sev)))
 
 	# 4. Braking + ABS + Rear-Only Rally Handbrake
 	var eff_brake := drivetrain.effective_brake_out
@@ -659,23 +675,31 @@ func _physics_process(dt: float) -> void:
 	var hb_torque := _handbrake_state * config.max_brake_torque_nm * handbrake_rear_brake_torque_mult
 	var rear_lat_grip_mult := lerpf(1.0, handbrake_rear_lat_grip_mult, _handbrake_state)
 
-	abs_active = false
+	_abs_hold = maxf(0.0, _abs_hold - dt)
 	var brake_per_wheel := PackedFloat32Array([front_brake_t * 0.5, front_brake_t * 0.5, rear_brake_t * 0.5, rear_brake_t * 0.5])
 	if abs_enabled and eff_brake > 0.15 and speed_mps > 3.0:
 		for i in range(4):
-			if wheels[i].last_tire_output.slip_ratio < -0.15:
-				abs_active = true
-				# 15 Hz ABS modulation pulse
-				var pulse := 0.25 if fmod(Time.get_ticks_msec() * 0.001 * 15.0, 1.0) > 0.45 else 0.70
+			var sr := wheels[i].last_tire_output.slip_ratio
+			if sr < config.abs_slip_threshold:
+				_abs_hold = 0.16
+				# 15 Hz realistic ABS modulation (holds tire near peak -0.11..-0.15 braking slip)
+				var low_floor := 0.22 if sr < (config.abs_slip_threshold - 0.12) else 0.48
+				var pulse := low_floor if fmod(Time.get_ticks_msec() * 0.001 * 15.0, 1.0) > 0.42 else 0.85
 				brake_per_wheel[i] *= pulse
+	abs_active = _abs_hold > 0.0
 
-	# 5. Single clean Ackermann steering pipeline + optional subtle slide-only gamepad counter-steer
+	# 5. Single clean Ackermann steering pipeline + realistic caster self-aligning nudge on gamepad
 	var max_steer_rad := deg_to_rad(config.max_steer_deg)
 	var steer_rad := input_steer * max_steer_rad
-	if gamepad_countersteer_assist and input_mgr != null and input_mgr.active_input_source == "Gamepad":
-		if speed_mps > 7.0 and absf(local_vel.x) > 1.8:
-			var slide_ang := atan2(local_vel.x, maxf(absf(forward_speed), 4.0))
-			steer_rad = clampf(steer_rad + clampf(slide_ang * 0.25, -0.14, 0.14), -max_steer_rad, max_steer_rad)
+	if gamepad_countersteer_assist and not handbrake_active and input_clutch < 0.25 and input_mgr != null and input_mgr.active_input_source == "Gamepad":
+		if speed_mps > 7.0 and absf(forward_speed) > 4.0:
+			var slide_ang := atan2(local_vel.x, absf(forward_speed))
+			# True countersteer direction: +local_vel.x (sliding right) requires -steer_rad (steer right to align with velocity)
+			if absf(slide_ang) > deg_to_rad(8.0):
+				var front_mz := wheels[0].last_tire_output.aligning_torque + wheels[1].last_tire_output.aligning_torque
+				var mz_nudge := clampf(front_mz * 0.0008, -0.09, 0.09)
+				var excess := slide_ang - signf(slide_ang) * deg_to_rad(8.0)
+				steer_rad = clampf(steer_rad - clampf(excess * 0.24, -0.14, 0.14) + mz_nudge, -max_steer_rad, max_steer_rad)
 
 	# True trigonometric Ackermann geometry from wheelbase L and front track W
 	var steer_fl := steer_rad
@@ -694,12 +718,12 @@ func _physics_process(dt: float) -> void:
 			steer_fr = -inner_ang
 
 	# ESC (Electronic Stability Control): compares desired vs actual yaw rate and brakes front-outer wheel if spinning
-	esc_active = false
+	_esc_hold = maxf(0.0, _esc_hold - dt)
 	if esc_enabled and speed_mps > 9.0 and absf(input_handbrake) < 0.2:
 		var desired_yaw := (forward_speed * tan(steer_rad)) / maxf(config.wheelbase_m, 1.5)
 		var yaw_error := angular_velocity.y - desired_yaw
 		if absf(yaw_error) > 0.42:
-			esc_active = true
+			_esc_hold = 0.16
 			var esc_brake := clampf((absf(yaw_error) - 0.38) * 1800.0, 0.0, config.max_brake_torque_nm * 0.45)
 			if yaw_error > 0.0:
 				# Spinning left -> brake front-right (outer) wheel to pull nose straight
@@ -707,15 +731,12 @@ func _physics_process(dt: float) -> void:
 			else:
 				# Spinning right -> brake front-left (outer) wheel
 				brake_per_wheel[0] += esc_brake
+	esc_active = _esc_hold > 0.0
 
 	wheels[0].update_tire_and_drive(dt, drive_torques[0], brake_per_wheel[0], 0.0, steer_fl, 1.0)
 	wheels[1].update_tire_and_drive(dt, drive_torques[1], brake_per_wheel[1], 0.0, steer_fr, 1.0)
 	wheels[2].update_tire_and_drive(dt, drive_torques[2], brake_per_wheel[2], hb_torque, 0.0, rear_lat_grip_mult)
 	wheels[3].update_tire_and_drive(dt, drive_torques[3], brake_per_wheel[3], hb_torque, 0.0, rear_lat_grip_mult)
-
-	# Static hold when player is stopped with no pedal input (prevents micro-creep)
-	if input_throttle < 0.02 and input_brake < 0.02 and speed_mps < 0.35:
-		linear_velocity = linear_velocity.lerp(Vector3(0.0, linear_velocity.y, 0.0), clampf(dt * 12.0, 0.0, 1.0))
 
 	# 6. Aerodynamics (Drag + Front/Rear Downforce)
 	if speed_mps > 0.5:
@@ -728,9 +749,12 @@ func _physics_process(dt: float) -> void:
 		apply_force(df_front, global_transform.basis * Vector3(0.0, 0.0, -config.wheelbase_m * 0.45))
 		apply_force(df_rear, global_transform.basis * Vector3(0.0, 0.0, config.wheelbase_m * 0.45))
 
-	# 7. Update visual steering wheel (±180° range) and native 3D dashboard needles
+	# 7. Smooth visual steering wheel so thumbstick flicks never teleport the cockpit wheel
 	var speed_kmh := speed_mps * 3.6
-	_update_steering_wheel_visual(input_steer)
+	var raw_vis := input_mgr.raw_steering if input_mgr != null else input_steer
+	var vis_rate := 5.2 if absf(raw_vis) >= absf(_visual_steer) else 7.0
+	_visual_steer = move_toward(_visual_steer, raw_vis, dt * vis_rate)
+	_update_steering_wheel_visual(_visual_steer)
 	_update_glb_gauge_needles(drivetrain.rpm, speed_kmh)
 
 	# 8. Gamepad dual-motor haptics (Phase 2)
@@ -754,14 +778,9 @@ func _read_player_inputs(dt: float) -> void:
 		input_brake = 0.65 # Parked brake
 		input_steer = move_toward(input_steer, 0.0, dt * 4.0)
 		input_handbrake = 1.0
+		input_clutch = 0.0
 		handbrake_active = true
 		return
-
-	var raw_throttle := Input.get_action_strength("throttle")
-	var raw_brake := Input.get_action_strength("brake")
-	var raw_steer := Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
-	input_handbrake = 1.0 if Input.is_action_pressed("handbrake") else 0.0
-	handbrake_active = input_handbrake > 0.5
 
 	var speed_kmh := linear_velocity.length() * 3.6
 	if input_mgr != null:
@@ -769,11 +788,20 @@ func _read_player_inputs(dt: float) -> void:
 		input_steer = input_mgr.steering
 		input_throttle = move_toward(input_throttle, input_mgr.throttle, dt * 12.0)
 		input_brake = move_toward(input_brake, input_mgr.brake, dt * 14.0)
+		var clt_rate := 26.0 if input_mgr.clutch > input_clutch else 18.0
+		input_clutch = move_toward(input_clutch, input_mgr.clutch, dt * clt_rate)
 		input_handbrake = 1.0 if input_mgr.handbrake else 0.0
 		handbrake_active = input_mgr.handbrake
 		return
 
 	# Fallback if input_mgr is absent: smooth keyboard ramp vs analog gamepad
+	var raw_throttle := Input.get_action_strength("throttle")
+	var raw_brake := Input.get_action_strength("brake")
+	var raw_steer := Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
+	var raw_clutch := Input.get_action_strength("clutch") if InputMap.has_action("clutch") else 0.0
+	input_clutch = move_toward(input_clutch, raw_clutch, dt * (26.0 if raw_clutch > input_clutch else 18.0))
+	input_handbrake = 1.0 if Input.is_action_pressed("handbrake") else 0.0
+	handbrake_active = input_handbrake > 0.5
 	var steer_rate := lerpf(5.5, 2.6, clampf(speed_kmh / 180.0, 0.0, 1.0))
 	var return_rate := lerpf(7.5, 4.5, clampf(speed_kmh / 180.0, 0.0, 1.0))
 	if absf(raw_steer) > 0.01:
@@ -795,21 +823,18 @@ func _update_steering_wheel_visual(steer_norm: float) -> void:
 
 
 func _update_glb_gauge_needles(rpm_val: float, speed_kmh: float) -> void:
-	# Calibrated 1:1 with the 2D virtual gauge cluster for 1998 Subaru Impreza 22B STi:
-	# - Tachometer dial (0..9000 RPM) sweeps 260° clockwise; GLB rest pose needs -101° offset
-	#   so in-car 3D needle reads the exact same RPM as the 2D virtual tachometer.
-	# - Speedometer dial (0..180 km/h) sweeps 245° clockwise from -130° zero mark.
+	# GLB needle 0 deg = 12 o'clock (4500 RPM / 90 km/h); -130 deg = 7:30 (0 mark); +130 deg = 4:30 (max).
 	if _rpm_needle_pivot and is_instance_valid(_rpm_needle_pivot):
 		var is_22b := "impreza" in config.id
 		var max_dial_rpm := 9000.0 if is_22b else maxf(config.redline_rpm, 8000.0)
-		var rpm_zero := deg_to_rad(-101.0) if is_22b else deg_to_rad(-130.0)
-		var rpm_sweep := deg_to_rad(260.0) if is_22b else deg_to_rad(245.0)
+		var rpm_zero := deg_to_rad(-130.0)
+		var rpm_sweep := deg_to_rad(260.0) if is_22b else deg_to_rad(250.0)
 		var rpm_frac := clampf(rpm_val / max_dial_rpm, 0.0, 1.0)
 		_rpm_needle_pivot.rotation = _rpm_needle_base_rot + Vector3(0.0, 0.0, rpm_zero + rpm_frac * rpm_sweep)
 	if _speed_needle_pivot and is_instance_valid(_speed_needle_pivot):
 		var max_dial_kmh := 180.0 if "impreza" in config.id else 240.0
 		var spd_frac := clampf(speed_kmh / max_dial_kmh, 0.0, 1.05)
-		_speed_needle_pivot.rotation = _speed_needle_base_rot + Vector3(0.0, 0.0, deg_to_rad(-130.0) + spd_frac * deg_to_rad(245.0))
+		_speed_needle_pivot.rotation = _speed_needle_base_rot + Vector3(0.0, 0.0, deg_to_rad(-126.0) + spd_frac * deg_to_rad(252.0))
 
 
 func _update_brake_lights() -> void:
@@ -849,16 +874,30 @@ func _update_haptics(speed_kmh: float) -> void:
 
 	# Tactile rumble (~25-30% stronger) on rough surfaces/kerbs; smooth dry asphalt stays calm
 	weak += clampf(max_rough * 9.5 * clampf(speed_kmh / 70.0, 0.0, 1.0), 0.0, 0.30) * road_s
-	# Tire scrub when sliding past grip limit
+	# Tire scrub & pneumatic-trail loss whisper when front/rear tires pass peak limit
 	if max_slip > 0.94 and speed_kmh > 20.0:
 		weak += clampf((max_slip - 0.94) * 0.42, 0.0, 0.24) * slip_s
 		strong = maxf(strong, clampf((max_slip - 0.94) * 0.65, 0.0, 0.40) * slip_s)
+	elif speed_kmh > 35.0 and absf(input_steer) > 0.30 and wheels.size() >= 2:
+		var f_util := maxf(wheels[0].last_tire_output.grip_utilization, wheels[1].last_tire_output.grip_utilization)
+		var f_trail := minf(wheels[0].last_tire_output.pneumatic_trail, wheels[1].last_tire_output.pneumatic_trail)
+		if f_util > 0.88 and f_trail < 0.008:
+			weak = maxf(weak, 0.13 * slip_s)
 	# Crisp rev-limiter buzz
 	if drivetrain.rev_limiter_cut > 0.0:
 		weak += 0.35 * rev_s
-	# ABS pulse
-	if abs_active:
-		strong = maxf(strong, 0.28)
+	# Light 14 Hz ABS pulse rumble when actively intervening
+	if abs_active and input_brake > 0.15:
+		var abs_pulse := 1.0 if fmod(Time.get_ticks_msec() * 0.001 * 14.0, 1.0) > 0.45 else 0.20
+		weak = maxf(weak, 0.20 * abs_pulse)
+		strong = maxf(strong, 0.16 * abs_pulse)
+	# Gearbox shift-quality rumble (crisp light click on PERFECT, harsh multi-pulse crunch on ROUGH/GRIND)
+	if _shift_rumble_timer > 0.0:
+		var grind_pulse := 1.0
+		if _shift_rumble_amp > 0.50:
+			grind_pulse = 1.0 if fmod(Time.get_ticks_msec() * 0.001 * 24.0, 1.0) > 0.35 else 0.25
+		weak = maxf(weak, _shift_rumble_amp * 0.55 * grind_pulse * col_s)
+		strong = maxf(strong, _shift_rumble_amp * 0.85 * grind_pulse * col_s)
 	# Suspension thump / collision
 	strong = maxf(strong, clampf(max_thump * 0.45 + _impact_g * 0.22, 0.0, 0.85) * col_s)
 
@@ -896,6 +935,11 @@ func get_telemetry() -> Dictionary:
 			"slip_ratio": w.last_tire_output.slip_ratio,
 			"slip_angle_deg": rad_to_deg(w.last_tire_output.slip_angle),
 			"grip_util": w.last_tire_output.grip_utilization,
+			"temp_c": w.tire_temp_c,
+			"temp_i": w.tire_temp_i,
+			"temp_m": w.tire_temp_m,
+			"temp_o": w.tire_temp_o,
+			"temp_core": w.tire_temp_core,
 			"surface": w.current_surface.surface_id,
 		})
 
@@ -910,6 +954,8 @@ func get_telemetry() -> Dictionary:
 		"auto_shift": drivetrain.auto_shift,
 		"throttle": input_throttle,
 		"brake": input_brake,
+		"clutch": input_clutch,
+		"clutch_eng": drivetrain.clutch_engagement,
 		"steer": _remote_steer if is_remote else input_steer,
 		"abs_enabled": abs_enabled,
 		"abs_active": abs_active,
@@ -924,6 +970,8 @@ func get_telemetry() -> Dictionary:
 		"slip": max_slip,
 		"impact_thump": max_thump,
 		"shift_clunk": drivetrain.shift_clunk_event,
+		"shift_quality": drivetrain.last_shift_quality if _shift_quality_timer > 0.0 else "",
+		"shift_severity": drivetrain.last_shift_severity,
 		"surface": dominant_surface,
 		"camera_mode": camera_rig.get_mode_name() if camera_rig and camera_rig.has_method("get_mode_name") else "COCKPIT",
 		"g_long": local_accel.z / 9.81,

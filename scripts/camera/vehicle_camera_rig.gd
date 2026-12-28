@@ -15,6 +15,8 @@ enum CamMode { FIRST_PERSON, CHASE_NEAR, CHASE_FAR, HOOD, EXTERIOR_ORBIT }
 
 const MODE_NAMES := ["COCKPIT", "CHASE NEAR", "CHASE FAR", "HOOD", "360 ORBIT"]
 
+@export var horizon_lock: float = 0.65
+
 var mode: CamMode = CamMode.FIRST_PERSON
 var camera: Camera3D
 
@@ -35,6 +37,19 @@ var _chase_yaw_offset: float = 0.0
 
 const BASE_FOV := 65.0
 const MAX_FOV := 80.5
+
+# Per-car saved cockpit seat calibration
+var seat_forward_mm: float = 0.0
+var seat_up_mm: float = 0.0
+var seat_pitch_deg: float = 0.0
+var seat_fov_deg: float = BASE_FOV
+
+
+func set_seat_calibration(fwd_mm: float, up_mm: float, pitch_deg: float, fov_deg: float) -> void:
+	seat_forward_mm = fwd_mm
+	seat_up_mm = up_mm
+	seat_pitch_deg = pitch_deg
+	seat_fov_deg = fov_deg
 
 
 func setup(vehicle: VehicleController, cfg: VehicleConfig) -> void:
@@ -113,34 +128,39 @@ func _process(dt: float) -> void:
 	var g_long := clampf(_vehicle.local_accel.z / 9.81, -2.5, 2.5)
 	var g_lat := clampf(_vehicle.local_accel.x / 9.81, -2.5, 2.5)
 
-	# 1. Dynamic non-linear FOV (65 deg at rest -> ~80 deg at 240 km/h + subtle accel kick)
+	# 1. Dynamic non-linear FOV (uses per-car seat_fov_deg in cockpit -> +15 deg at 240 km/h)
+	var base_fov := seat_fov_deg if mode == CamMode.FIRST_PERSON else BASE_FOV
 	var speed_t := clampf(speed_kmh / 240.0, 0.0, 1.0)
 	var non_linear_t := pow(speed_t, 1.35)
 	var accel_kick := clampf(-g_long * 2.0, -1.5, 3.2)
-	var target_fov := clampf(lerpf(BASE_FOV, MAX_FOV, non_linear_t) + accel_kick, 62.0, 86.0)
+	var target_fov := clampf(lerpf(base_fov, base_fov + 15.5, non_linear_t) + accel_kick, 38.0, 96.0)
 	camera.fov = lerpf(camera.fov, target_fov, clampf(dt * 6.5, 0.0, 1.0))
 
-	# 2. Spring-damper head physics (G-force displacement)
+	# 2. Spring-damper head physics (stronger longitudinal G-force sells mass & braking dive)
 	var target_offset := Vector3(
-		clampf(-g_lat * 0.04, -0.08, 0.08),
-		clampf(-absf(g_long) * 0.01, -0.03, 0.02),
-		clampf(-g_long * 0.05, -0.09, 0.09)
+		clampf(-g_lat * 0.055, -0.10, 0.10),
+		clampf(-absf(g_long) * 0.016, -0.04, 0.02),
+		clampf(-g_long * 0.085, -0.14, 0.14)
 	)
-	var spring_acc := (target_offset - _head_offset) * 65.0 - _head_vel * 12.0
+	var spring_acc := (target_offset - _head_offset) * 58.0 - _head_vel * 10.5
 	_head_vel += spring_acc * dt
 	_head_offset += _head_vel * dt
 
-	# 3. Subtle surface micro-vibration (silky on dry asphalt; tactile on kerb/dirt/gravel)
+	# 3. Subtle surface & suspension-impact micro-vibration (alive asphalt texture)
 	var max_rough := 0.0
 	var max_susp_vel := 0.0
+	var any_grounded := false
 	for w in _vehicle.wheels:
 		if w.is_grounded:
+			any_grounded = true
 			if w.current_surface.surface_id != "dry_asphalt":
 				max_rough = maxf(max_rough, w.current_surface.roughness_amplitude)
 			max_susp_vel = maxf(max_susp_vel, absf(w.compression_vel))
+	if any_grounded and speed_kmh > 8.0:
+		max_rough = maxf(max_rough, 0.0022)
 
 	_vib_phase += dt * (18.0 + speed_kmh * 0.25)
-	var vib_amp := clampf((max_rough * 0.20 + maxf(max_susp_vel - 0.5, 0.0) * 0.001) * clampf(speed_kmh / 45.0, 0.0, 1.2), 0.0, 0.005)
+	var vib_amp := clampf((max_rough * 0.24 + maxf(max_susp_vel - 0.35, 0.0) * 0.0022) * clampf(speed_kmh / 35.0, 0.0, 1.3), 0.0, 0.007)
 	var vib := Vector3(
 		sin(_vib_phase * 1.37) * vib_amp * 0.5,
 		cos(_vib_phase * 2.13) * vib_amp,
@@ -157,8 +177,16 @@ func _process(dt: float) -> void:
 
 	match mode:
 		CamMode.FIRST_PERSON:
-			camera.position = _config.driver_seat_offset + _head_offset * 0.45 + vib
-			camera.rotation = Vector3(_look_pitch - 0.05, _look_yaw, _head_roll)
+			# Apply per-car seat calibration (Godot -Z is forward, +Y is up)
+			var seat_offset := Vector3(0.0, seat_up_mm * 0.001, -seat_forward_mm * 0.001)
+			camera.position = _config.driver_seat_offset + seat_offset + _head_offset * 0.45 + vib
+			# AMS2-style cockpit horizon lock: stabilize driver's eyes so dashboard/hood visibly pitches & rolls beneath
+			var b := _vehicle.global_transform.basis
+			var chassis_pitch := asin(clampf(b.z.y, -0.95, 0.95))
+			var chassis_roll := asin(clampf(-b.x.y, -0.95, 0.95))
+			var hl_pitch := clampf(-chassis_pitch * horizon_lock, -0.12, 0.12)
+			var hl_roll := clampf(-chassis_roll * horizon_lock, -0.10, 0.10)
+			camera.rotation = Vector3(_look_pitch - 0.05 + deg_to_rad(seat_pitch_deg) + hl_pitch, _look_yaw, _head_roll + hl_roll)
 		CamMode.CHASE_NEAR:
 			_apply_chase_cam(dt, 1.22, 1.32, speed_kmh)
 		CamMode.CHASE_FAR:
@@ -189,10 +217,12 @@ func _apply_chase_cam(dt: float, dist_mult: float, height_mult: float, speed_kmh
 			target_slip_yaw = -clampf(slip * 0.65, -0.45, 0.45)
 	_chase_yaw_offset = lerpf(_chase_yaw_offset, target_slip_yaw, clampf(dt * 5.0, 0.0, 1.0))
 
-	var back_dist := _config.length_m * dist_mult + clampf(speed_kmh / 200.0, 0.0, 0.75)
+	var g_long := clampf(_vehicle.local_accel.z / 9.81, -2.5, 2.5)
+	var g_dist_offset := clampf(-g_long * 0.34, -0.40, 0.36)
+	var back_dist := _config.length_m * dist_mult + clampf(speed_kmh / 200.0, 0.0, 0.75) + g_dist_offset
 	var cam_height := _config.height_m * height_mult
 	var yaw := _look_yaw + _chase_yaw_offset
 	var rotated_back := Vector3(sin(yaw) * back_dist, cam_height, cos(yaw) * back_dist)
 	var local_target := rotated_back + Vector3(-_vehicle.input_steer * 0.35, 0.0, 0.0)
-	camera.position = camera.position.lerp(local_target, clampf(dt * 8.5, 0.0, 1.0))
+	camera.position = camera.position.lerp(local_target, clampf(dt * 7.5, 0.0, 1.0))
 	camera.look_at(_vehicle.to_global(Vector3(0.0, _config.height_m * 0.52, -2.0)), Vector3.UP)

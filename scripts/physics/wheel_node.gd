@@ -33,6 +33,11 @@ var last_tire_output: BrushTireModel.TireOutput = BrushTireModel.TireOutput.new(
 var contact_point: Vector3 = Vector3.ZERO
 var contact_normal: Vector3 = Vector3.UP
 var impact_thump: float = 0.0
+var tire_temp_c: float = 55.0
+var tire_temp_i: float = 55.0 ## Inner tread surface (C)
+var tire_temp_m: float = 55.0 ## Middle tread surface (C)
+var tire_temp_o: float = 55.0 ## Outer tread surface (C)
+var tire_temp_core: float = 52.0 ## Carcass core temperature (C)
 
 var _shape_cast: ShapeCast3D
 var _wheel_visual: Node3D
@@ -46,6 +51,9 @@ var _wheel_inertia: float = 1.15
 var _static_sag: float = 0.08
 var _roll_center_height: float = 0.16
 var _smoothed_v_lat: float = 0.0
+var _patch_omega: float = 0.0
+var _visual_comp: float = 0.08
+var _static_camber_deg: float = -1.2
 
 
 func attach_glb_wheel_pivots(steer_pivot: Node3D, spin_pivot: Node3D) -> void:
@@ -67,9 +75,10 @@ func setup(body: RigidBody3D, cfg: VehicleConfig, wheel_visual_node: Node3D = nu
 	tire_base_grip = cfg.tire_base_grip
 	tire_stiffness_long = cfg.tire_stiffness_long
 	tire_stiffness_lat = cfg.tire_stiffness_lat
-	_roll_center_height = cfg.com_height_m * 0.32
+	_static_camber_deg = cfg.static_camber_front_deg if is_front else cfg.static_camber_rear_deg
+	_roll_center_height = cfg.com_height_m * 0.42
 	var corner_mass := cfg.curb_weight_kg * (cfg.weight_distribution_front if is_front else (1.0 - cfg.weight_distribution_front)) * 0.5
-	_static_sag = clampf((corner_mass * 9.81) / maxf(spring_stiffness, 1000.0), max_travel * 0.25, max_travel * 0.45)
+	_static_sag = clampf((corner_mass * 9.81) / maxf(spring_stiffness, 1000.0), max_travel * 0.25, max_travel * 0.58)
 	# Effective reflected wheel + half-shaft inertia for smooth 120 Hz integration
 	_wheel_inertia = maxf(2.2 * radius * radius * 6.5, 1.4)
 	current_surface = SurfaceData.get_preset("dry_asphalt")
@@ -78,9 +87,9 @@ func setup(body: RigidBody3D, cfg: VehicleConfig, wheel_visual_node: Node3D = nu
 	_shape_cast = ShapeCast3D.new()
 	_shape_cast.name = "WheelCast"
 	var sphere := SphereShape3D.new()
-	sphere.radius = radius * 0.85
+	sphere.radius = radius * 0.94
 	_shape_cast.shape = sphere
-	_shape_cast.target_position = Vector3(0.0, -(rest_length + radius * 0.15), 0.0)
+	_shape_cast.target_position = Vector3(0.0, -(rest_length + radius * 0.06), 0.0)
 	_shape_cast.collision_mask = 1 # world_static layer only (never hits vehicle_chassis layer 2)
 	_shape_cast.exclude_parent = true
 	_shape_cast.max_results = 2
@@ -199,7 +208,7 @@ func update_suspension(dt: float, anti_roll_force: float) -> void:
 		current_surface = SurfaceData.get_preset("dry_asphalt")
 
 	var hit_fraction := _shape_cast.get_closest_collision_safe_fraction()
-	var cast_len := rest_length + radius * 0.15
+	var cast_len := rest_length + radius * 0.06
 	var current_len := hit_fraction * cast_len
 	compression = clampf(rest_length - current_len, 0.0, max_travel)
 	# Smoothed suspension velocity to prevent kerb spike oscillations
@@ -223,8 +232,8 @@ func update_suspension(dt: float, anti_roll_force: float) -> void:
 	var nominal_corner_load := maxf(_static_sag * spring_stiffness, 1500.0)
 	normal_load = clampf(f_spring + f_damp + bump_stop + anti_roll_force, 0.0, nominal_corner_load * 3.4)
 
-	# Apply suspension force at contact offset so Jolt generates natural pitch & roll
-	var force_pos := contact_point - _body.global_position
+	# Apply suspension force at the strut mount (global_position) so pitch & roll act cleanly on the chassis
+	var force_pos := global_position - _body.global_position
 	var susp_force := contact_normal * normal_load
 	_body.apply_force(susp_force, force_pos)
 
@@ -245,6 +254,7 @@ func update_tire_and_drive(
 		angular_velocity += (net_air_t / _wheel_inertia) * dt
 		if absf(angular_velocity) < 0.2 and absf(drive_torque) < 5.0:
 			angular_velocity = 0.0
+		_patch_omega = angular_velocity
 		last_tire_output.reset()
 		_update_visuals(dt, 0.0)
 		return
@@ -263,50 +273,112 @@ func update_tire_and_drive(
 	var point_vel := _body.linear_velocity + _body.angular_velocity.cross(r_vec)
 	var v_long := point_vel.dot(wheel_forward)
 	var v_lat := point_vel.dot(wheel_right)
-	# Tire sidewall relaxation length (~0.32m) for organic rubbery turn-in build-up
-	var relax_rate := clampf(maxf(absf(v_long), 4.0) / 0.32, 10.0, 90.0)
+	# SETA-inspired load-dependent carcass/sidewall relaxation length (0.11m..0.22m)
+	var dyn_relax_m := 0.11 + 0.06 * clampf(normal_load / 4000.0, 0.5, 1.8)
+	var relax_rate := clampf(maxf(absf(v_long), 4.0) / dyn_relax_m, 22.0, 120.0)
 	_smoothed_v_lat = lerpf(_smoothed_v_lat, v_lat, clampf(dt * relax_rate, 0.0, 1.0))
 
-	# 1. Update wheel angular velocity FIRST with unconditionally stable semi-implicit integration
+	# 1. Update wheel angular velocity with continuous semi-implicit integration (never snap-lock to free_omega!)
 	var free_omega := v_long / maxf(radius, 0.1)
 	var total_brake := brake_torque + handbrake_torque
-	if absf(drive_torque) < 0.5 and total_brake < 0.5:
-		# Free-rolling undriven wheel matches ground speed cleanly (zero parasitic drag or oscillation)
-		angular_velocity = free_omega
-	else:
-		var k_tire := (tire_stiffness_long * normal_load * radius * radius) / maxf(absf(v_long), 2.5)
-		var k_imp := (k_tire * dt) / _wheel_inertia
-		var brake_sign := signf(angular_velocity) if absf(angular_velocity) > 0.05 else signf(v_long)
-		var applied_t := drive_torque - brake_sign * total_brake
+	var k_tire := (tire_stiffness_long * normal_load * radius * radius) / maxf(absf(v_long), 2.5)
+	var k_imp := (k_tire * dt) / _wheel_inertia
+	var brake_sign := signf(angular_velocity) if absf(angular_velocity) > 0.05 else signf(v_long)
+	var applied_t := drive_torque - brake_sign * total_brake
 
-		if total_brake > 0.5 and absf(drive_torque) < total_brake and absf(angular_velocity) < (total_brake / _wheel_inertia) * dt:
-			angular_velocity = 0.0
-		else:
-			angular_velocity = (angular_velocity + (applied_t / _wheel_inertia) * dt + k_imp * free_omega) / (1.0 + k_imp)
+	if total_brake > 0.5 and absf(drive_torque) < total_brake and absf(v_long) < 0.35 and absf(angular_velocity) < (total_brake / _wheel_inertia) * dt:
+		angular_velocity = 0.0
+		_patch_omega = 0.0
+	else:
+		angular_velocity = (angular_velocity + (applied_t / _wheel_inertia) * dt + k_imp * free_omega) / (1.0 + k_imp)
 
 	angular_velocity = clampf(angular_velocity, -260.0, 260.0)
+	# Longitudinal carcass compliance (~0.075m relaxation length smooths launch/shift wind-up without starving torque)
+	var long_relax_rate := clampf(maxf(absf(v_long), 7.5) / 0.075, 75.0, 180.0)
+	_patch_omega = lerpf(_patch_omega, angular_velocity, clampf(dt * long_relax_rate, 0.0, 1.0))
+
+	# SETA-style thermal grip & stiffness curve (cold=stiff/slippery, 75-95C=crisp peak, >95C=soft/greasy)
+	var temp_grip_mult := 1.02
+	var temp_stiff_mult := 1.00
+	if tire_temp_c < 75.0:
+		var cold_t := clampf((tire_temp_c - 35.0) / 40.0, 0.0, 1.0)
+		temp_grip_mult = lerpf(0.93, 1.02, cold_t)
+		temp_stiff_mult = lerpf(1.07, 1.00, cold_t)
+	elif tire_temp_c > 95.0:
+		var hot_t := clampf((tire_temp_c - 95.0) / 30.0, 0.0, 1.0)
+		temp_grip_mult = lerpf(1.02, 0.90, hot_t)
+		temp_stiff_mult = lerpf(1.00, 0.78, hot_t)
+
+	# Dynamic suspension camber from per-car static setup + bump gain + steering caster + body roll
+	var side_sign := -1.0 if is_left else 1.0
+	var bump_gain_deg := -clampf(compression - _static_sag, -0.06, 0.10) * 14.0
+	var caster_gain_deg := 0.0
+	if is_front and absf(steer_angle) > 0.005:
+		# 5.5 deg steering caster adds negative camber on outer wheel and positive on inner wheel
+		caster_gain_deg = -sin(deg_to_rad(5.5)) * rad_to_deg(steer_angle) * side_sign
+	# True wheel inclination relative to road normal (left turn -> car rolls right -> wheel_basis.y.dot(wheel_right) > 0 -> +camber on outer right wheel)
+	var roll_tilt_rad := asin(clampf(wheel_basis.y.dot(wheel_right), -0.35, 0.35))
+	var wheel_camber_rad := deg_to_rad(_static_camber_deg + bump_gain_deg + caster_gain_deg) + (roll_tilt_rad * side_sign)
 
 	# 2. Compute Brush tire forces in-place (zero per-tick heap allocation)
 	var tire_out := BrushTireModel.compute_forces(
 		normal_load,
 		v_long,
 		_smoothed_v_lat,
-		angular_velocity,
+		_patch_omega,
 		radius,
 		tire_base_grip,
 		tire_stiffness_long,
 		tire_stiffness_lat,
 		current_surface,
 		last_tire_output,
-		lateral_grip_mult
+		lateral_grip_mult,
+		temp_grip_mult,
+		wheel_camber_rad,
+		temp_stiff_mult
 	)
+
+	# 4-Zone SETA Thermal Model: Inner / Middle / Outer tread surface + Carcass Core
+	var patch_speed := sqrt(v_long * v_long + v_lat * v_lat)
+	var load_norm := clampf(normal_load / 3500.0, 0.2, 1.8)
+	var speed_norm := clampf(patch_speed / 18.0, 0.0, 2.0)
+	var airflow := clampf(patch_speed / 50.0, 0.0, 1.0) * 0.036
+
+	# Split heat between longitudinal slip (uniform) and lateral slip (camber-weighted across I / M / O)
+	var long_heat := clampf(absf(tire_out.slip_ratio) * 2.4, 0.0, 1.5) * load_norm * speed_norm * 3.6
+	var lat_heat := clampf(absf(tire_out.slip_angle) * 4.5, 0.0, 1.6) * load_norm * speed_norm * 4.0
+	var flex_heat := clampf(patch_speed / 25.0, 0.0, 1.4) * load_norm * 0.72
+
+	var c_deg := rad_to_deg(wheel_camber_rad)
+	var w_i := clampf(0.34 - c_deg * 0.065, 0.10, 0.64)
+	var w_o := clampf(0.34 + c_deg * 0.065, 0.10, 0.64)
+	var w_m := 0.36
+	var w_sum := w_i + w_m + w_o
+	w_i /= w_sum
+	w_m /= w_sum
+	w_o /= w_sum
+
+	var h_i := long_heat * 0.33 + lat_heat * w_i + flex_heat * (0.28 + 0.16 * w_i)
+	var h_m := long_heat * 0.34 + lat_heat * w_m + flex_heat * (0.28 + 0.16 * w_m)
+	var h_o := long_heat * 0.33 + lat_heat * w_o + flex_heat * (0.28 + 0.16 * w_o)
+
+	var surf_cool := 0.008 + airflow
+	tire_temp_i = clampf(tire_temp_i + (h_i - (tire_temp_i - 35.0) * surf_cool + (tire_temp_core - tire_temp_i) * 0.08) * dt, 30.0, 145.0)
+	tire_temp_m = clampf(tire_temp_m + (h_m - (tire_temp_m - 35.0) * surf_cool + (tire_temp_core - tire_temp_m) * 0.08) * dt, 30.0, 145.0)
+	tire_temp_o = clampf(tire_temp_o + (h_o - (tire_temp_o - 35.0) * surf_cool + (tire_temp_core - tire_temp_o) * 0.08) * dt, 30.0, 145.0)
+
+	var surf_avg := (tire_temp_i + tire_temp_m + tire_temp_o) / 3.0
+	tire_temp_core = clampf(tire_temp_core + ((surf_avg - tire_temp_core) * 0.085 + flex_heat * 0.60 - (tire_temp_core - 35.0) * (0.0035 + airflow * 0.30)) * dt, 30.0, 125.0)
+	# Blend Core (55%) + Surface (45%) so short spin flashes don't destroy carcass grip memory
+	tire_temp_c = lerpf(tire_temp_core, surf_avg, 0.45)
 
 	# Rolling resistance
 	var rolling_res := -signf(v_long) * current_surface.rolling_resistance * normal_load * clampf(absf(v_long) / 0.5, 0.0, 1.0)
 
-	# Apply longitudinal + lateral tire force at roll-center height so body pitches/rolls naturally without tripping
+	# Apply longitudinal + lateral tire force + camber thrust at roll-center height
+	var camber_thrust := clampf(sin(wheel_camber_rad) * side_sign, -0.18, 0.18) * normal_load * 0.32 * lateral_grip_mult
 	var rc_r_vec := contact_point + _body.global_transform.basis.y * _roll_center_height - _body.global_position
-	var force_world := wheel_forward * (tire_out.force_long + rolling_res) + wheel_right * tire_out.force_lat
+	var force_world := wheel_forward * (tire_out.force_long + rolling_res) + wheel_right * (tire_out.force_lat + camber_thrust)
 	_body.apply_force(force_world, rc_r_vec)
 
 	_update_visuals(dt, tire_out.grip_utilization)
@@ -315,14 +387,15 @@ func update_tire_and_drive(
 func _update_visuals(dt: float, slip_intensity: float) -> void:
 	spin_angle = fmod(spin_angle + angular_velocity * dt, TAU)
 
+	_visual_comp = lerpf(_visual_comp, compression, clampf(dt * 28.0, 0.0, 1.0))
 	if _glb_steer_pivot and is_instance_valid(_glb_steer_pivot):
-		# Live suspension vertical travel centered around true static sag + front steering yaw + 4-wheel spin
-		_glb_steer_pivot.position.y = _glb_base_y + clampf((compression - _static_sag) * 1.0, -0.14, 0.14)
+		# Smooth visual suspension travel centered around true static sag + steering yaw + 4-wheel spin
+		_glb_steer_pivot.position.y = _glb_base_y + clampf((_visual_comp - _static_sag) * 1.0, -0.14, 0.14)
 		_glb_steer_pivot.rotation.y = steer_angle if is_steerable else 0.0
 		if _glb_spin_pivot and is_instance_valid(_glb_spin_pivot):
 			_glb_spin_pivot.rotation.x = -spin_angle
 	elif _wheel_visual and _wheel_visual.get_parent() == self:
-		var susp_y := -(rest_length - compression)
+		var susp_y := -(rest_length - _visual_comp)
 		_wheel_visual.position = Vector3(0.0, susp_y, 0.0)
 		_wheel_visual.rotation = Vector3(-spin_angle, steer_angle, 0.0)
 

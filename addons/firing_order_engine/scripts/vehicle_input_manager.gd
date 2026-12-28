@@ -337,9 +337,8 @@ func shape_steering(norm_val: float, speed_kmh: float) -> float:
 	var v := -norm_val if invert_steering else norm_val
 	var curved := signf(v) * pow(absf(v), maxf(steer_gamma, 1.0)) * steer_sensitivity
 	curved = clampf(curved, -1.0, 1.0)
-	# Non-linear inverse-speed steering lock: full lock at parking speed,
-	# ~12 deg at 60 km/h (keeps front tires in peak 8-10 deg grip sweet spot instead of plowing at 30 deg!)
-	var speed_scale := 1.0 / (1.0 + pow(maxf(speed_kmh, 0.0) / 42.0, 1.45))
+	# Gentle inverse-speed steering curve so 120+ km/h corners keep front tires near peak 6-8 deg slip
+	var speed_scale := 1.0 / (1.0 + pow(maxf(speed_kmh, 0.0) / 52.0, 1.30))
 	speed_scale = clampf(speed_scale, speed_steer_min_scale, 1.0)
 	return curved * speed_scale
 

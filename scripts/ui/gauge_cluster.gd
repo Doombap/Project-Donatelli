@@ -182,19 +182,20 @@ func update_telemetry(tel: Dictionary) -> void:
 			extra = " | %.1fB" % float(tel.get("boost_bar", 0.0))
 		_sub_label.text = "KM/H | %s%s" % [mode_str, extra]
 
-	# Warning & assist icons
-	_set_icon_state(_icon_abs, bool(tel.get("abs_active", false)), bool(tel.get("abs_enabled", true)))
-	_set_icon_state(_icon_tcs, bool(tel.get("tcs_active", false)), bool(tel.get("tcs_enabled", true)))
-	_set_icon_state(_icon_handbrake, bool(tel.get("handbrake", false)), false)
-	_set_icon_state(_icon_headlights, bool(tel.get("headlights", false)), false)
-	_set_icon_state(_icon_engine, rpm >= redline * 0.96, false)
+	# Warning & assist icons (ABS/TCS blink at 8 Hz when actively intervening)
+	_set_icon_state(_icon_abs, bool(tel.get("abs_active", false)), bool(tel.get("abs_enabled", true)), true)
+	_set_icon_state(_icon_tcs, bool(tel.get("tcs_active", false)), bool(tel.get("tcs_enabled", true)), true)
+	_set_icon_state(_icon_handbrake, bool(tel.get("handbrake", false)), false, false)
+	_set_icon_state(_icon_headlights, bool(tel.get("headlights", false)), false, false)
+	_set_icon_state(_icon_engine, rpm >= redline * 0.96, false, false)
 
 
-func _set_icon_state(ic: TextureRect, active: bool, standby: bool) -> void:
+func _set_icon_state(ic: TextureRect, active: bool, standby: bool, blink_when_active: bool = false) -> void:
 	if ic == null:
 		return
 	if active:
-		ic.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		var a := (1.0 if fmod(Time.get_ticks_msec() * 0.001 * 8.0, 1.0) > 0.42 else 0.28) if blink_when_active else 1.0
+		ic.modulate = Color(1.0, 1.0, 1.0, a)
 	elif standby:
 		ic.modulate = Color(1.0, 1.0, 1.0, 0.35)
 	else:

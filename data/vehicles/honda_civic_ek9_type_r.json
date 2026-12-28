@@ -7,7 +7,8 @@
     "front_torque_split": 1.0,
     "rear_torque_split": 0.0,
     "differential_type": "helical_lsd",
-    "lsd_lock_ratio": 0.35
+    "lsd_lock_ratio": 0.35,
+    "tcs_slip_threshold": 0.28
   },
   "chassis": {
     "curb_weight_kg": 1070.0,
@@ -58,12 +59,23 @@
     "front_radius_m": 0.298,
     "rear_radius_m": 0.298,
     "front_width_m": 0.195,
-    "rear_width_m": 0.195
+    "rear_width_m": 0.195,
+    "base_grip": 0.94,
+    "static_camber_front_deg": -1.5,
+    "static_camber_rear_deg": -0.9
+  },
+  "suspension": {
+    "freq_front_hz": 1.54,
+    "freq_rear_hz": 1.58,
+    "travel_m": 0.23,
+    "arb_front_ratio": 0.34,
+    "arb_rear_ratio": 0.48
   },
   "brakes": {
-    "max_brake_torque_nm": 2800.0,
+    "max_brake_torque_nm": 3050.0,
     "front_bias": 0.68,
-    "abs_equipped": true
+    "abs_equipped": true,
+    "abs_slip_threshold": -0.16
   },
   "aero": {
     "drag_coefficient": 0.31,

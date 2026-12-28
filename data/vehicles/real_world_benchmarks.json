@@ -1,0 +1,32 @@
+{
+  "civic": {
+    "name": "2000 Honda Civic Type R (EK9)",
+    "zero_to_100_s": [6.7, 7.1],
+    "brake_100_to_0_m": [37.0, 40.0],
+    "skidpad_lat_g": [0.90, 0.95],
+    "corner_roll_deg": [2.2, 3.8],
+    "brake_dive_deg": [-2.2, -1.0],
+    "launch_squat_deg": [0.6, 1.5],
+    "top_speed_kmh": 225.0
+  },
+  "supra": {
+    "name": "2025 Toyota GR Supra 3.0 (MT)",
+    "zero_to_100_s": [4.2, 4.4],
+    "brake_100_to_0_m": [31.0, 34.0],
+    "skidpad_lat_g": [1.02, 1.07],
+    "corner_roll_deg": [1.6, 3.0],
+    "brake_dive_deg": [-2.0, -0.9],
+    "launch_squat_deg": [0.5, 1.4],
+    "top_speed_kmh": 250.0
+  },
+  "impreza": {
+    "name": "1998 Subaru Impreza 22B STi",
+    "zero_to_100_s": [4.7, 5.2],
+    "brake_100_to_0_m": [35.0, 38.0],
+    "skidpad_lat_g": [0.96, 1.02],
+    "corner_roll_deg": [2.0, 3.4],
+    "brake_dive_deg": [-2.1, -1.0],
+    "launch_squat_deg": [0.8, 1.8],
+    "top_speed_kmh": 248.0
+  }
+}
