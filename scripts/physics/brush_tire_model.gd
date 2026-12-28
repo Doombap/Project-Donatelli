@@ -80,10 +80,11 @@ static func compute_forces(
 	var stiff_t := clampf(temp_stiffness_mult, 0.72, 1.15)
 	var c_x := stiffness_long * surface.slip_stiffness_multiplier * stiff_t * normal_load
 	var c_y := stiffness_lat * 1.35 * surface.slip_stiffness_multiplier * stiff_t * normal_load
-	var lat_mult := clampf(lateral_grip_mult * camber_grip_mult, 0.15, 1.05)
-	var f_max_long := maxf(mu_peak * normal_load, 1.0)
+	var lat_mult := clampf(lateral_grip_mult * camber_grip_mult, 0.15, 1.12)
+	# Real pneumatic tires have ~1.26x higher peak longitudinal traction than lateral skidpad grip
+	var f_max_long := maxf(mu_peak * 1.26 * normal_load, 1.0)
 	var f_max_lat := maxf(mu_peak * normal_load * lat_mult, 1.0)
-	var f_slide_long := mu_slide * normal_load
+	var f_slide_long := mu_slide * 1.22 * normal_load
 	var f_slide_lat := mu_slide * normal_load * lat_mult
 
 	# Normalized theoretical slip vector inside the Friction Ellipse (handles handbrake naturally)
@@ -97,27 +98,28 @@ static func compute_forces(
 		out.force_lat = clampf(-v_lat * normal_load * 0.45, -f_max_lat, f_max_lat)
 		return out
 
-	# 4. Communicative Brush curve with Peak Plateau (2.4..3.8) for catchable, progressive slides
-	var brush_norm := 0.0
-	var f_long_cap := f_max_long
-	var f_lat_cap := f_max_lat
-	if sig_total < 2.4:
-		var s := sig_total / 2.4
-		brush_norm = (3.0 * s - 3.0 * s * s + s * s * s) * 0.98
-	elif sig_total <= 3.8:
-		var p := (sig_total - 2.4) / 1.4
-		# Gentle dome: 0.98 -> 1.00 -> 0.96 so driver feels saturation before breakaway
-		brush_norm = 0.98 + 0.02 * sin(p * PI) - 0.02 * p
-	else:
-		var excess := clampf((sig_total - 3.8) / 4.5, 0.0, 1.0)
-		brush_norm = 1.0
-		f_long_cap = lerpf(f_max_long * 0.96, f_slide_long, excess)
-		f_lat_cap = lerpf(f_max_lat * 0.96, f_slide_lat, excess)
+	# 4. True Friction-Ellipse Brush Model (prevents lateral slip from starving drive power in turns!)
+	# Evaluate uncoupled longitudinal & lateral Brush demands first, then clamp smoothly ONLY when
+	# the combined force exceeds the tire's friction ellipse.
+	var fx_raw := _eval_brush_1d(sig_x, f_max_long, f_slide_long)
+	var fy_raw := _eval_brush_1d(sig_y, f_max_lat, f_slide_lat)
 
-	# Project total force onto longitudinal and lateral axes (combined slip)
-	var inv_sig := 1.0 / sig_total
-	out.force_long = f_long_cap * brush_norm * (sig_x * inv_sig)
-	out.force_lat = f_lat_cap * brush_norm * (sig_y * inv_sig)
+	# Elliptical utilization check: (Fx / Fmax_x)^2 + (Fy / Fmax_y)^2
+	var nx := fx_raw / f_max_long
+	var ny := fy_raw / f_max_lat
+	var ellipse_mag := sqrt(nx * nx + ny * ny)
+	if ellipse_mag > 1.0:
+		# Combined slip exceeds grip limit -> scale onto ellipse boundary, giving slightly more
+		# priority to longitudinal drive when spinning under throttle so power-on drifts feel alive!
+		var scale_e := 1.0 / ellipse_mag
+		var excess := clampf((sig_total - 3.4) / 4.5, 0.0, 1.0)
+		var drop_long := lerpf(1.0, f_slide_long / f_max_long, excess)
+		var drop_lat := lerpf(1.0, f_slide_lat / f_max_lat, excess)
+		out.force_long = fx_raw * scale_e * drop_long
+		out.force_lat = fy_raw * scale_e * drop_lat
+	else:
+		out.force_long = fx_raw
+		out.force_lat = fy_raw
 
 	if low_speed_blend < 1.0:
 		var static_lat := clampf(-v_lat * normal_load * 0.55, -f_max_lat * 0.5, f_max_lat * 0.5)
@@ -131,3 +133,20 @@ static func compute_forces(
 
 	out.grip_utilization = clampf(sig_total / 3.0, 0.0, 1.5)
 	return out
+
+
+static func _eval_brush_1d(sig: float, f_peak: float, f_slide: float) -> float:
+	var a := absf(sig)
+	if a < 0.0001:
+		return 0.0
+	var mag := 0.0
+	if a < 2.4:
+		var s := a / 2.4
+		mag = f_peak * (3.0 * s - 3.0 * s * s + s * s * s) * 0.98
+	elif a <= 3.8:
+		var p := (a - 2.4) / 1.4
+		mag = f_peak * (0.98 + 0.02 * sin(p * PI) - 0.02 * p)
+	else:
+		var excess := clampf((a - 3.8) / 4.5, 0.0, 1.0)
+		mag = lerpf(f_peak * 0.96, f_slide, excess)
+	return signf(sig) * mag

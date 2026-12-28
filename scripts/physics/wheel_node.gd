@@ -260,7 +260,8 @@ func update_tire_and_drive(
 	brake_torque: float,
 	handbrake_torque: float,
 	steer_rad: float,
-	lateral_grip_mult: float = 1.0
+	lateral_grip_mult: float = 1.0,
+	throttle_level: float = 0.0
 ) -> void:
 	steer_angle = (steer_rad if is_steerable else 0.0) + _static_toe_rad
 
@@ -311,16 +312,49 @@ func update_tire_and_drive(
 		brake_fade_mult = lerpf(1.00, 0.62, clampf((brake_temp_c - _brake_fade_temp_c) / 240.0, 0.0, 1.0))
 
 	var total_brake := raw_brake * brake_fade_mult
-	var k_tire := (tire_stiffness_long * normal_load * radius * radius) / maxf(absf(v_long), 2.5)
+	# True physical wheel-road coupling matched to BrushTireModel's effective slope:
+	# - Delivers 100% of real engine/gearbox wheel torque up to the surface's grip limit (no torque starvation!)
+	# - On dry asphalt: wheelspin breaks loose cleanly at 70-100% throttle when torque exceeds grip (e.g. Supra 1st, Rev->1st snap)
+	# - On slick surfaces (wet/dirt/gravel/ice): breaks loose naturally at lower throttle proportional to surface grip!
+	var surf_mu := tire_base_grip * current_surface.grip_multiplier
+	var max_road_torque := surf_mu * 1.26 * normal_load * radius
+	var surf_stiff := tire_stiffness_long * current_surface.slip_stiffness_multiplier
+	# Match BrushTireModel's real secant stiffness so steady-state slip transmits full torque!
+	var k_tire := (0.68 * surf_stiff * normal_load * radius * radius) / maxf(absf(v_long), 3.5)
 	var k_imp := (k_tire * dt) / _wheel_inertia
 	var brake_sign := signf(angular_velocity) if absf(angular_velocity) > 0.05 else signf(v_long)
 	var applied_t := drive_torque - brake_sign * total_brake
 
-	if total_brake > 0.5 and absf(drive_torque) < total_brake and absf(v_long) < 0.35 and absf(angular_velocity) < (total_brake / _wheel_inertia) * dt:
+	# Pure free-rolling undriven wheels track ground speed cleanly (prevents -3000 N fake parasitic brake drag on FWD/RWD!)
+	if absf(drive_torque) < 0.5 and total_brake < 0.5 and handbrake_torque < 0.5:
+		angular_velocity = free_omega
+		_patch_omega = free_omega
+	# True mechanical handbrake lock: rear wheels lock cleanly at 0 rad/s (zero sign-flip oscillation!)
+	elif handbrake_torque > 250.0 and absf(drive_torque) < handbrake_torque * 0.9:
+		angular_velocity = move_toward(angular_velocity, 0.0, (handbrake_torque / _wheel_inertia) * dt * 2.5)
+		if absf(angular_velocity) < 1.5:
+			angular_velocity = 0.0
+			_patch_omega = 0.0
+	elif total_brake > 0.5 and absf(drive_torque) < total_brake and absf(v_long) < 0.35 and absf(angular_velocity) < (total_brake / _wheel_inertia) * dt:
 		angular_velocity = 0.0
 		_patch_omega = 0.0
 	else:
-		angular_velocity = (angular_velocity + (applied_t / _wheel_inertia) * dt + k_imp * free_omega) / (1.0 + k_imp)
+		var is_forward_drive := drive_torque > 0.0
+		var is_rev_to_fwd_snap := is_forward_drive and v_long < -0.4
+		var spin_throttle_thresh := clampf(0.70 * clampf(current_surface.grip_multiplier, 0.25, 1.0), 0.20, 0.70)
+		var spin_allow := clampf((throttle_level - spin_throttle_thresh) / maxf(1.0 - spin_throttle_thresh, 0.15), 0.0, 1.0)
+		var torque_thresh := max_road_torque * (0.78 if is_rev_to_fwd_snap else 1.15)
+		if is_forward_drive and spin_allow > 0.01 and drive_torque > torque_thresh and total_brake < 50.0:
+			var reaction_sign := signf(angular_velocity - free_omega)
+			if absf(angular_velocity - free_omega) < 0.5:
+				reaction_sign = 1.0
+			var road_reaction := reaction_sign * minf(max_road_torque, absf(angular_velocity - free_omega) * k_tire)
+			var excess_t := (drive_torque - road_reaction) * spin_allow
+			var spin_omega := angular_velocity + (excess_t / (_wheel_inertia * 2.8)) * dt
+			var gripped_omega := (angular_velocity + (applied_t / _wheel_inertia) * dt + k_imp * free_omega) / (1.0 + k_imp)
+			angular_velocity = lerpf(gripped_omega, spin_omega, spin_allow * 0.78)
+		else:
+			angular_velocity = (angular_velocity + (applied_t / _wheel_inertia) * dt + k_imp * free_omega) / (1.0 + k_imp)
 
 	angular_velocity = clampf(angular_velocity, -260.0, 260.0)
 	# Longitudinal carcass compliance (~0.075m relaxation length smooths launch/shift wind-up without starving torque)
@@ -356,6 +390,10 @@ func update_tire_and_drive(
 	var wheel_camber_rad := deg_to_rad(_static_camber_deg + bump_gain_deg + caster_gain_deg) + (roll_tilt_rad * side_sign)
 
 	# 2. Compute Brush tire forces in-place (zero per-tick heap allocation)
+	# Rear axle carries natural positive understeer stability (+14% cornering stiffness, +6% lateral grip
+	# when handbrake is released) so cars straighten cleanly instead of infinitely sliding sideways!
+	var axle_lat_stiff := tire_stiffness_lat * (1.0 if is_front else 1.14)
+	var axle_lat_grip := lateral_grip_mult * (1.0 if is_front else (1.06 if lateral_grip_mult > 0.9 else 1.0))
 	var tire_out := BrushTireModel.compute_forces(
 		normal_load,
 		v_long,
@@ -364,10 +402,10 @@ func update_tire_and_drive(
 		radius,
 		tire_base_grip,
 		tire_stiffness_long,
-		tire_stiffness_lat,
+		axle_lat_stiff,
 		current_surface,
 		last_tire_output,
-		lateral_grip_mult,
+		axle_lat_grip,
 		temp_grip_mult,
 		wheel_camber_rad,
 		temp_stiff_mult

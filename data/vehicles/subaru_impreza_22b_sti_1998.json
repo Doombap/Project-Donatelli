@@ -88,14 +88,14 @@
     "optimal_psi": 34.0
   },
   "suspension": {
-    "freq_front_hz": 1.48,
-    "freq_rear_hz": 1.52,
-    "travel_m": 0.25,
-    "arb_front_ratio": 0.30,
-    "arb_rear_ratio": 0.38,
-    "arb_damping_ratio": 0.12,
-    "roll_center_front_ratio": 0.26,
-    "roll_center_rear_ratio": 0.36,
+    "freq_front_hz": 1.62,
+    "freq_rear_hz": 1.60,
+    "travel_m": 0.23,
+    "arb_front_ratio": 0.44,
+    "arb_rear_ratio": 0.26,
+    "arb_damping_ratio": 0.14,
+    "roll_center_front_ratio": 0.28,
+    "roll_center_rear_ratio": 0.28,
     "steering_ratio": 13.0
   },
   "brakes": {

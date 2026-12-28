@@ -218,18 +218,29 @@ func step(
 	if is_shifting or gear == 0:
 		clutch_engagement = 0.0
 	elif driver_clutch > 0.04:
-		clutch_engagement = move_toward(clutch_engagement, pedal_engage, dt * 18.0)
+		clutch_engagement = move_toward(clutch_engagement, pedal_engage, dt * 22.0)
+	elif not auto_shift:
+		# Manual mode: direct full clutch lock-up when pedal is released (no soft auto-launch cap!)
+		clutch_engagement = move_toward(clutch_engagement, 1.0, dt * 24.0)
 	else:
 		if absf(forward_speed_mps) < 4.5 and eff_throttle > 0.05 and wheel_rpm < 2800.0:
-			var target_launch := lerpf(0.60, 1.0, clampf(absf(forward_speed_mps) / 4.2, 0.0, 1.0))
+			var target_launch := lerpf(0.68, 1.0, clampf(absf(forward_speed_mps) / 4.2, 0.0, 1.0))
 			clutch_engagement = move_toward(clutch_engagement, target_launch, dt * 18.0)
 		else:
 			clutch_engagement = move_toward(clutch_engagement, 1.0, dt * 18.0)
 
-	# Real flywheel kinetic energy dump when popping the clutch above wheel speed (clutch-kick!)
-	if not is_shifting and gear != 0 and (clutch_engagement - _prev_clutch_eng) > 0.015 and rpm > wheel_rpm + 850.0:
-		var rpm_excess := clampf((rpm - wheel_rpm - 650.0) / 3600.0, 0.0, 0.65)
-		clutch_kick_boost = maxf(clutch_kick_boost, rpm_excess)
+	# Real flywheel kinetic energy dump ONLY when revved clearly above idle (prevents idle creep in 1st..6th!)
+	var flywheel_transfer_nm := 0.0
+	if not is_shifting and gear != 0 and clutch_engagement > 0.08:
+		var rpm_above_idle := rpm - (config.idle_rpm + 450.0)
+		var rpm_above_wheels := rpm - wheel_rpm
+		if rpm_above_idle > 0.0 and rpm_above_wheels > 400.0:
+			# Physical clutch plate friction transfers stored flywheel momentum directly into gearbox!
+			var transfer_rpm := minf(rpm_above_idle, rpm_above_wheels - 300.0)
+			flywheel_transfer_nm = clampf(transfer_rpm * 0.16 * clutch_engagement, 0.0, config.peak_torque_nm * 1.15)
+		if (clutch_engagement - _prev_clutch_eng) > 0.012 and rpm_above_idle > 200.0 and rpm_above_wheels > 650.0:
+			var rpm_excess := clampf((rpm_above_wheels - 500.0) / 3200.0, 0.0, 0.80)
+			clutch_kick_boost = maxf(clutch_kick_boost, rpm_excess)
 	_prev_clutch_eng = clutch_engagement
 
 	# Clutch disc friction heating & high-temp slip fade
@@ -252,8 +263,8 @@ func step(
 		engine_torque = -raw_torque * 0.15
 	else:
 		var drive_t := raw_torque * eff_throttle
-		# Stronger high-RPM engine braking gives natural lift-off nose weight transfer & corner turn-in
-		var brake_t := -(22.0 + 0.020 * rpm) * (1.0 - eff_throttle)
+		# Realistic petrol engine pumping/friction braking (~12-38 Nm crank -> ~0.07-0.11 G coasting decel)
+		var brake_t := -(6.0 + 0.0045 * rpm) * (1.0 - eff_throttle)
 		engine_torque = drive_t + brake_t
 
 	# Idle governor
@@ -280,9 +291,10 @@ func step(
 		# while _update_auto_shift stays pinned to ground_rpm to prevent gear hunting.
 		var wheel_r := maxf(config.rear_radius_m if config.rear_torque_split >= config.front_torque_split else config.front_radius_m, 0.22)
 		var ground_rpm := absf(forward_speed_mps / wheel_r) * absf(total_ratio) * (60.0 / TAU)
-		var launch_floor := config.idle_rpm + eff_throttle * 1800.0
+		# Realistic launch clutch slip puts engine in its torque/turbo band off the line
+		var launch_floor := config.idle_rpm + eff_throttle * 3100.0
 		var ref_rpm := lerpf(ground_rpm, maxf(wheel_rpm, ground_rpm), 0.72)
-		var coupled_rpm := maxf(ref_rpm, launch_floor if absf(forward_speed_mps) < 5.0 and wheel_rpm < 2400.0 else config.idle_rpm)
+		var coupled_rpm := maxf(ref_rpm, launch_floor if absf(forward_speed_mps) < 7.5 and wheel_rpm < 3600.0 else config.idle_rpm)
 		var blend := clampf((clutch_engagement - 0.20) / 0.65, 0.0, 1.0)
 		rpm = lerpf(free_rpm, lerpf(rpm, coupled_rpm, clampf(dt * 14.0, 0.0, 1.0)), blend)
 	rpm = clampf(rpm, config.idle_rpm * 0.88, config.redline_rpm + 180.0)
@@ -294,14 +306,16 @@ func step(
 		_driveline_vel = lerpf(_driveline_vel, 0.0, clampf(dt * 18.0, 0.0, 1.0))
 		return out_torques
 
-	# Never let idle governor push the car when driver is not pressing gas!
-	if eff_throttle < 0.02 and absf(forward_speed_mps) < 3.0:
+	# Never let idle governor push the car when driver is not pressing gas AND engine is merely idling!
+	# (If driver revved the engine / "ara gaz" and dumped the clutch, flywheel_transfer_nm MUST launch the car!)
+	if eff_throttle < 0.02 and flywheel_transfer_nm < 10.0 and absf(forward_speed_mps) < 3.0:
 		_driveline_torque = lerpf(_driveline_torque, 0.0, clampf(dt * 18.0, 0.0, 1.0))
 		_driveline_vel = 0.0
 		return out_torques
 
 	var driveline_eff := 0.92
-	var raw_wheel_torque := engine_torque * total_ratio * driveline_eff * clutch_engagement * clutch_fade_mult * (1.0 + clutch_kick_boost)
+	var effective_input_nm := engine_torque + flywheel_transfer_nm
+	var raw_wheel_torque := effective_input_nm * total_ratio * driveline_eff * clutch_engagement * clutch_fade_mult * (1.0 + clutch_kick_boost)
 	# 2nd-order half-shaft torsion / lash compliance (85 rad/s ~13.5 Hz snappy shaft flex, zeta 0.68)
 	var wn := 85.0
 	var zeta := 0.68
@@ -315,13 +329,14 @@ func step(
 	var eff_rear_split := config.rear_torque_split
 	if config.center_diff_type == "dccd" and handbrake_factor < 0.10:
 		if eff_throttle > 0.25:
-			# When front axle spins faster than rear (front washing out) or on throttle, DCCD shifts drive rearward
-			var axle_slip := maxf(absf(front_avg_omega) - absf(rear_avg_omega), 0.0)
-			var slip_transfer := clampf(axle_slip * 0.035, 0.0, 0.12)
-			var throttle_transfer := clampf((eff_throttle - 0.50) * 0.12, 0.0, 0.06) if eff_throttle > 0.50 else 0.0
-			var shift_rear := clampf(slip_transfer + throttle_transfer, 0.0, 0.15)
-			eff_front_split = maxf(0.18, eff_front_split - shift_rear)
-			eff_rear_split = minf(0.82, eff_rear_split + shift_rear)
+			# Real Subaru DCCD: shifts slightly rearward when front washes out,
+			# and locks toward 50/50 when rear spins faster than front so AWD pulls straight!
+			var front_spin := maxf(absf(front_avg_omega) - absf(rear_avg_omega), 0.0)
+			var rear_spin := maxf(absf(rear_avg_omega) - absf(front_avg_omega), 0.0)
+			var slip_rear := clampf(front_spin * 0.035, 0.0, 0.10)
+			var slip_front := clampf(rear_spin * 0.08, 0.0, 0.16)
+			eff_front_split = clampf(eff_front_split - slip_rear + slip_front, 0.25, 0.50)
+			eff_rear_split = 1.0 - eff_front_split
 		elif eff_throttle <= 0.15:
 			# Overrun / engine braking: stabilize toward 50/50 so off-throttle deceleration doesn't overload rear axle
 			var overrun_blend := clampf((0.15 - eff_throttle) / 0.15, 0.0, 1.0)
