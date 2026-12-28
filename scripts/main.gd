@@ -8,10 +8,13 @@ extends Node3D
 ## - Connects live telemetry to the 2D HUD and 3D dashboards
 ## - Spawns & syncs remote player vehicles via NetworkManager (GodotSteam / ENet)
 
+const CarPlaySystemScript := preload("res://scripts/ui/carplay_system.gd")
+
 var test_world: Node3D
 var player: OnFootPlayer
 var hud: HudOverlay
 var mp_menu: MultiplayerMenu
+var carplay: Node
 
 var local_vehicles: Dictionary = {} ## preset_key -> VehicleController
 var remote_vehicles: Dictionary = {} ## peer_id -> VehicleController
@@ -45,6 +48,12 @@ func _ready() -> void:
 	mp_menu.name = "MultiplayerMenu"
 	add_child(mp_menu)
 
+	carplay = CarPlaySystemScript.new()
+	carplay.name = "CarPlaySystem"
+	add_child(carplay)
+	for car_node in local_vehicles.values():
+		carplay.mount_on_vehicle(car_node)
+
 	# Wire signals
 	player.interact_prompt_changed.connect(hud.set_interact_prompt)
 	player.entered_vehicle.connect(_on_player_entered_vehicle)
@@ -75,6 +84,10 @@ func _on_player_entered_vehicle(vehicle: VehicleController) -> void:
 	hud.set_in_vehicle(true)
 	if not vehicle.telemetry_updated.is_connected(hud.update_vehicle_telemetry):
 		vehicle.telemetry_updated.connect(hud.update_vehicle_telemetry)
+	if carplay != null:
+		carplay.set_active_vehicle(vehicle)
+		if not vehicle.telemetry_updated.is_connected(carplay.update_vehicle_telemetry):
+			vehicle.telemetry_updated.connect(carplay.update_vehicle_telemetry)
 
 
 func _on_player_exited_vehicle(vehicle: VehicleController) -> void:
@@ -82,6 +95,10 @@ func _on_player_exited_vehicle(vehicle: VehicleController) -> void:
 	hud.set_in_vehicle(false)
 	if vehicle.telemetry_updated.is_connected(hud.update_vehicle_telemetry):
 		vehicle.telemetry_updated.disconnect(hud.update_vehicle_telemetry)
+	if carplay != null:
+		carplay.set_active_vehicle(null)
+		if vehicle.telemetry_updated.is_connected(carplay.update_vehicle_telemetry):
+			vehicle.telemetry_updated.disconnect(carplay.update_vehicle_telemetry)
 
 
 func _on_menu_car_selected(preset_key: String) -> void:

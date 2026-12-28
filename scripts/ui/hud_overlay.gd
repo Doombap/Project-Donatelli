@@ -82,7 +82,7 @@ func _ready() -> void:
 	vb.add_child(_info_label)
 
 	_controls_label = Label.new()
-	_controls_label.text = "[WASD/Pad] Drive  [Shift/X] Clutch  [Space/B] HB  [E/Q or RB/LB] Shift  [M] Auto/Man  [C] Cam  [H] HUD  [F2] Koltuk  [F3] Telemetry  [F9] Log  [ESC] Online"
+	_controls_label.text = "[WASD/Pad] Drive  [Shift/X] Clutch  [Space/B] HB  [E/Q or RB/LB] Shift  [M] Auto/Man  [C] Cam  [Z] Zoom  [H] HUD  [F2] Koltuk  [F3] Telemetry  [F7] CarPlay  [F9] Log  [ESC] Online"
 	_controls_label.add_theme_font_size_override("font_size", 12)
 	_controls_label.add_theme_color_override("font_color", Color(0.68, 0.76, 0.84))
 	vb.add_child(_controls_label)

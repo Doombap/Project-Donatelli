@@ -65,7 +65,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotation.y = _yaw
 		head_pivot.rotation.x = _pitch
 
-	if event.is_action_pressed("interact"):
+	if event.is_action_pressed("interact") or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_Y):
 		if current_vehicle != null:
 			exit_current_vehicle()
 		elif _nearby_vehicle != null:
@@ -76,33 +76,37 @@ func _physics_process(dt: float) -> void:
 	if not active_on_foot:
 		return
 
+	var pads := Input.get_connected_joypads()
+	var joy_jump := false
+	if not pads.is_empty():
+		joy_jump = Input.is_joy_button_pressed(pads[0], JOY_BUTTON_A)
+
 	if not is_on_floor():
 		velocity.y -= GRAVITY * dt
-	elif Input.is_action_just_pressed("jump"):
+	elif Input.is_action_just_pressed("jump") or joy_jump:
 		velocity.y = JUMP_VELOCITY
 
-	# Gamepad Right Stick camera look on foot
-	var pads := Input.get_connected_joypads()
+	# Gamepad radial-deadzone Right Stick camera look + Left Stick walk
 	var joy_move_x := 0.0
 	var joy_move_z := 0.0
 	var joy_sprint := false
 	if not pads.is_empty():
 		var pid := pads[0]
-		var rx := Input.get_joy_axis(pid, JOY_AXIS_RIGHT_X)
-		var ry := Input.get_joy_axis(pid, JOY_AXIS_RIGHT_Y)
-		if absf(rx) > 0.15:
-			_yaw -= rx * dt * 2.4
+		var r_vec := _apply_radial_deadzone(Vector2(
+			Input.get_joy_axis(pid, JOY_AXIS_RIGHT_X),
+			Input.get_joy_axis(pid, JOY_AXIS_RIGHT_Y)
+		), 0.14, 1.45)
+		if r_vec.length_squared() > 0.0:
+			_yaw -= r_vec.x * dt * 2.6
+			_pitch = clampf(_pitch - r_vec.y * dt * 2.0, -1.35, 1.35)
 			rotation.y = _yaw
-		if absf(ry) > 0.15:
-			_pitch = clampf(_pitch - ry * dt * 1.9, -1.35, 1.35)
 			head_pivot.rotation.x = _pitch
-		# Left Stick walk on foot (instead of gas/brake triggers)
-		var lx := Input.get_joy_axis(pid, JOY_AXIS_LEFT_X)
-		var ly := Input.get_joy_axis(pid, JOY_AXIS_LEFT_Y)
-		if absf(lx) > 0.15:
-			joy_move_x = lx
-		if absf(ly) > 0.15:
-			joy_move_z = ly
+		var l_vec := _apply_radial_deadzone(Vector2(
+			Input.get_joy_axis(pid, JOY_AXIS_LEFT_X),
+			Input.get_joy_axis(pid, JOY_AXIS_LEFT_Y)
+		), 0.14, 1.25)
+		joy_move_x = l_vec.x
+		joy_move_z = l_vec.y
 		joy_sprint = Input.is_joy_button_pressed(pid, JOY_BUTTON_LEFT_STICK)
 
 	var kb_x := 0.0
@@ -215,3 +219,11 @@ func _find_safe_exit_position(vehicle: VehicleController) -> Vector3:
 			return target
 
 	return candidates[2]
+
+
+static func _apply_radial_deadzone(v: Vector2, dz: float, gamma: float) -> Vector2:
+	var mag := v.length()
+	if mag <= dz:
+		return Vector2.ZERO
+	var scaled := pow(clampf((mag - dz) / maxf(1.0 - dz, 0.001), 0.0, 1.0), gamma)
+	return (v / mag) * scaled

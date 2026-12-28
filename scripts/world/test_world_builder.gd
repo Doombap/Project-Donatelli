@@ -34,6 +34,7 @@ func _make_proto_mat(folder: String, file_name: String, tint: Color = Color.WHIT
 	mat.uv1_triplanar = true
 	mat.uv1_world_triplanar = true
 	mat.uv1_scale = Vector3.ONE * uv_scale
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return mat
 
 
@@ -120,6 +121,13 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.72, 0.78, 0.85)
 	env.fog_density = 0.00055
+	env.ssao_enabled = true
+	env.ssao_radius = 0.65
+	env.ssao_intensity = 1.1
+	env.glow_enabled = true
+	env.glow_intensity = 0.22
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 1.05
 	env_node.environment = env
 	add_child(env_node)
 
@@ -128,9 +136,9 @@ func _build_environment() -> void:
 	sun.rotation_degrees = Vector3(-42.0, -35.0, 0.0)
 	sun.light_energy = 1.45
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 75.0
-	sun.directional_shadow_fade_start = 0.75
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 120.0
+	sun.directional_shadow_fade_start = 0.80
 	add_child(sun)
 
 

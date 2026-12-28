@@ -18,7 +18,7 @@ script = ExtResource("3_tefeu")
 edge_containers = Array[NodePath]([NodePath(""), NodePath("")])
 edge_rp_targets = Array[NodePath]([NodePath(""), NodePath("")])
 edge_rp_target_dirs = Array[int]([-1, -1])
-edge_rp_locals = Array[NodePath]([NodePath("RP_002"), NodePath("RP_006")])
+edge_rp_locals = Array[NodePath]([NodePath("RP_002"), NodePath("RP_014")])
 edge_rp_local_dirs = Array[int]([1, 0])
 
 [node name="RP_001" type="Node3D" parent="RoadManager/Road_001" unique_id=836771044]
@@ -75,5 +75,85 @@ script = ExtResource("4_o6xl0")
 traffic_dir = Array[int]([2, 2, 1, 1])
 lanes = Array[int]([2, 4, 4, 2])
 prior_mag = 83.59828
-next_mag = 83.59828
+next_mag = 110.21071
 prior_pt_init = NodePath("../RP_005")
+next_pt_init = NodePath("../RP_007")
+
+[node name="RP_007" type="Node3D" parent="RoadManager/Road_001" unique_id=2072825573]
+transform = Transform3D(-0.47071922, -3.9294012e-10, 0.8822831, 4.7770364e-08, 1, 2.5932003e-08, -0.8822831, 5.4353674e-08, -0.47071922, -76.341034, 53.118607, 611.5914)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 110.21071
+next_mag = 267.20724
+prior_pt_init = NodePath("../RP_006")
+next_pt_init = NodePath("../RP_008")
+
+[node name="RP_008" type="Node3D" parent="RoadManager/Road_001" unique_id=20615087]
+transform = Transform3D(-0.9902503, -3.9294187e-10, 0.13929972, 7.1823414e-09, 1, 5.3878473e-08, -0.13929972, 5.4353674e-08, -0.9902503, 205.58284, 53.118607, 157.58945)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 267.20724
+next_mag = 300.66904
+prior_pt_init = NodePath("../RP_007")
+next_pt_init = NodePath("../RP_009")
+
+[node name="RP_009" type="Node3D" parent="RoadManager/Road_001" unique_id=478608142]
+transform = Transform3D(-0.9910467, -3.929432e-10, 0.13351567, 6.8676425e-09, 1, 5.3919493e-08, -0.13351567, 5.4353674e-08, -0.9910467, 287.61032, 53.118607, -438.12778)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 300.66904
+next_mag = 381.5532
+prior_pt_init = NodePath("../RP_008")
+next_pt_init = NodePath("../RP_010")
+
+[node name="RP_010" type="Node3D" parent="RoadManager/Road_001" unique_id=339938455]
+transform = Transform3D(-0.97125334, -3.929458e-10, -0.23804829, -1.3320449e-08, 1, 5.269765e-08, 0.23804829, 5.4353674e-08, -0.97125334, 244.49869, 161.7186, -1200.0154)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 381.5532
+next_mag = 218.2665
+prior_pt_init = NodePath("../RP_009")
+next_pt_init = NodePath("../RP_011")
+
+[node name="RP_011" type="Node3D" parent="RoadManager/Road_001" unique_id=1772087208]
+transform = Transform3D(0.89425457, -3.929458e-10, -0.4475587, -2.3975065e-08, 1, -4.878189e-08, 0.4475587, 5.4353674e-08, 0.89425457, -66.747025, 71.56316, -893.9319)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 218.2665
+next_mag = 60.594944
+prior_pt_init = NodePath("../RP_010")
+next_pt_init = NodePath("../RP_012")
+
+[node name="RP_012" type="Node3D" parent="RoadManager/Road_001" unique_id=1494956231]
+transform = Transform3D(0.49443486, 0.098000854, 0.8636724, -0.19442542, 0.9809173, -2.9802322e-08, -0.84719115, -0.16791984, 0.5040536, -6.5193825, 104.23277, -788.76715)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 60.594944
+next_mag = 68.64611
+prior_pt_init = NodePath("../RP_011")
+next_pt_init = NodePath("../RP_013")
+
+[node name="RP_013" type="Node3D" parent="RoadManager/Road_001" unique_id=125965359]
+transform = Transform3D(-0.93646955, -3.929408e-10, 0.3507489, 1.8696515e-08, 1, 5.1038388e-08, -0.3507489, 5.4353677e-08, -0.93646955, 98.74167, 124.082275, -876.9106)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 68.64611
+next_mag = 49.79922
+prior_pt_init = NodePath("../RP_012")
+next_pt_init = NodePath("../RP_014")
+
+[node name="RP_014" type="Node3D" parent="RoadManager/Road_001" unique_id=1569165630]
+transform = Transform3D(-0.39026996, -0.11223462, -0.9138341, -0.27638024, 0.96104836, 2.2351742e-08, 0.8782388, 0.2525657, -0.40608776, 40.058903, 82.892075, -957.3853)
+script = ExtResource("4_o6xl0")
+traffic_dir = Array[int]([2, 2, 1, 1])
+lanes = Array[int]([2, 4, 4, 2])
+prior_mag = 49.79922
+next_mag = 49.79922
+prior_pt_init = NodePath("../RP_013")

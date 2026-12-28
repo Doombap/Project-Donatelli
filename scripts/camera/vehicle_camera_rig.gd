@@ -19,6 +19,7 @@ const MODE_NAMES := ["COCKPIT", "CHASE NEAR", "CHASE FAR", "HOOD", "360 ORBIT"]
 
 var mode: CamMode = CamMode.FIRST_PERSON
 var camera: Camera3D
+var camera_locked: bool = false
 
 var _vehicle: VehicleController
 var _config: VehicleConfig
@@ -34,6 +35,7 @@ var _look_pitch: float = 0.0
 var _orbit_yaw: float = 0.55
 var _orbit_pitch: float = 0.24
 var _chase_yaw_offset: float = 0.0
+var _zoomed: bool = false
 
 const BASE_FOV := 65.0
 const MAX_FOV := 80.5
@@ -68,6 +70,9 @@ func setup(vehicle: VehicleController, cfg: VehicleConfig) -> void:
 
 func set_active(active: bool) -> void:
 	_active = active
+	if not active:
+		_zoomed = false
+		camera_locked = false
 	if camera:
 		camera.current = active
 		_update_cull_mask()
@@ -97,7 +102,17 @@ func get_mode_name() -> String:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _active:
 		return
-	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kc := (event as InputEventKey).physical_keycode if (event as InputEventKey).physical_keycode != 0 else (event as InputEventKey).keycode
+		if kc == KEY_Z:
+			_zoomed = not _zoomed
+			get_viewport().set_input_as_handled()
+			return
+	if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_DPAD_DOWN:
+		_zoomed = not _zoomed
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED and not camera_locked:
 		if mode == CamMode.EXTERIOR_ORBIT:
 			_orbit_yaw -= event.relative.x * 0.004
 			_orbit_pitch = clampf(_orbit_pitch + event.relative.y * 0.003, 0.06, 1.15)
@@ -110,18 +125,23 @@ func _process(dt: float) -> void:
 	if not _active or not _vehicle or not camera:
 		return
 
-	# Gamepad Right Stick look / orbit support
+	# Gamepad Right Stick look / orbit support (radial deadzone + smooth response curve)
 	var pads := Input.get_connected_joypads()
-	if not pads.is_empty():
-		var rx := Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_X)
-		var ry := Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_Y)
-		if absf(rx) > 0.16 or absf(ry) > 0.16:
+	if not pads.is_empty() and not camera_locked:
+		var rv := Vector2(
+			Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_X),
+			Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_Y)
+		)
+		var mag := rv.length()
+		if mag > 0.14:
+			var scaled := pow(clampf((mag - 0.14) / 0.86, 0.0, 1.0), 1.45)
+			var dir := rv / mag * scaled
 			if mode == CamMode.EXTERIOR_ORBIT:
-				_orbit_yaw -= rx * dt * 2.4
-				_orbit_pitch = clampf(_orbit_pitch + ry * dt * 1.6, 0.06, 1.15)
+				_orbit_yaw -= dir.x * dt * 2.6
+				_orbit_pitch = clampf(_orbit_pitch + dir.y * dt * 1.8, 0.06, 1.15)
 			else:
-				_look_yaw = clampf(_look_yaw - rx * dt * 2.2, -1.45, 1.45)
-				_look_pitch = clampf(_look_pitch - ry * dt * 1.4, -0.40, 0.45)
+				_look_yaw = clampf(_look_yaw - dir.x * dt * 2.4, -1.45, 1.45)
+				_look_pitch = clampf(_look_pitch - dir.y * dt * 1.5, -0.40, 0.45)
 
 	var speed_mps := _vehicle.linear_velocity.length()
 	var speed_kmh := speed_mps * 3.6
@@ -134,7 +154,10 @@ func _process(dt: float) -> void:
 	var non_linear_t := pow(speed_t, 1.35)
 	var accel_kick := clampf(-g_long * 2.0, -1.5, 3.2)
 	var target_fov := clampf(lerpf(base_fov, base_fov + 15.5, non_linear_t) + accel_kick, 38.0, 96.0)
-	camera.fov = lerpf(camera.fov, target_fov, clampf(dt * 6.5, 0.0, 1.0))
+	if _zoomed:
+		target_fov = clampf(target_fov * 0.55, 24.0, 42.0)
+	var fov_rate := 10.5 if _zoomed else 6.5
+	camera.fov = lerpf(camera.fov, target_fov, clampf(dt * fov_rate, 0.0, 1.0))
 
 	# 2. Spring-damper head physics (stronger longitudinal G-force sells mass & braking dive)
 	var target_offset := Vector3(
@@ -157,10 +180,10 @@ func _process(dt: float) -> void:
 				max_rough = maxf(max_rough, w.current_surface.roughness_amplitude)
 			max_susp_vel = maxf(max_susp_vel, absf(w.compression_vel))
 	if any_grounded and speed_kmh > 8.0:
-		max_rough = maxf(max_rough, 0.0022)
+		max_rough = maxf(max_rough, 0.0005)
 
 	_vib_phase += dt * (18.0 + speed_kmh * 0.25)
-	var vib_amp := clampf((max_rough * 0.24 + maxf(max_susp_vel - 0.35, 0.0) * 0.0022) * clampf(speed_kmh / 35.0, 0.0, 1.3), 0.0, 0.007)
+	var vib_amp := clampf((max_rough * 0.18 + maxf(max_susp_vel - 0.50, 0.0) * 0.0014) * clampf(speed_kmh / 35.0, 0.0, 1.2), 0.0, 0.004)
 	var vib := Vector3(
 		sin(_vib_phase * 1.37) * vib_amp * 0.5,
 		cos(_vib_phase * 2.13) * vib_amp,
