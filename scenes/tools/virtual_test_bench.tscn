@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/tools/virtual_test_bench_ui.gd" id="1_ui"]
+
+[node name="VirtualTestBench" type="Node3D"]
+script = ExtResource("1_ui")

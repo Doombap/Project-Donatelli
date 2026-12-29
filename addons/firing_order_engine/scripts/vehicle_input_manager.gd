@@ -402,6 +402,13 @@ func _get_bound_joy_axis_strength(action_name: String) -> float:
 		if ev is InputEventJoypadMotion:
 			var jm := ev as InputEventJoypadMotion
 			var raw := _read_joy_axis(jm.axis)
+			# Circular thumbstick gate compensation on horizontal steering: prevents ~15-20% steering drop
+			# when pushing stick against the rim at a slight diagonal (e.g. LX=0.88, LY=0.45).
+			if jm.axis == JOY_AXIS_LEFT_X and not _sim_device_override and absf(raw) > 0.20:
+				var ly := _read_joy_axis(JOY_AXIS_LEFT_Y)
+				var radial_mag := sqrt(raw * raw + ly * ly)
+				if radial_mag > 0.72 and absf(raw) >= absf(ly) * 0.85:
+					raw = signf(raw) * minf(absf(raw) / maxf(absf(raw) / radial_mag, 0.78), 1.0)
 			var directional := raw * signf(jm.axis_value) if absf(jm.axis_value) > 0.001 else raw
 			if directional > 0.0:
 				var dz := stick_deadzone if jm.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y] else trigger_deadzone

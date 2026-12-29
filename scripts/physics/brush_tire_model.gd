@@ -79,12 +79,12 @@ static func compute_forces(
 	var camber_grip_mult := clampf(1.0 + clampf(-camber_deg, -2.5, 2.5) * 0.015 - maxf(camber_deg, 0.0) * 0.012, 0.88, 1.04)
 	var stiff_t := clampf(temp_stiffness_mult, 0.72, 1.15)
 	var c_x := stiffness_long * surface.slip_stiffness_multiplier * stiff_t * normal_load
-	var c_y := stiffness_lat * 1.35 * surface.slip_stiffness_multiplier * stiff_t * normal_load
+	var c_y := stiffness_lat * 1.55 * surface.slip_stiffness_multiplier * stiff_t * normal_load
 	var lat_mult := clampf(lateral_grip_mult * camber_grip_mult, 0.15, 1.12)
-	# Real street pneumatic tires have ~1.10x higher peak longitudinal traction than lateral skidpad grip
-	var f_max_long := maxf(mu_peak * 1.10 * normal_load, 1.0)
+	# Real street performance tires have ~1.14x higher peak longitudinal traction than lateral skidpad grip
+	var f_max_long := maxf(mu_peak * 1.14 * normal_load, 1.0)
 	var f_max_lat := maxf(mu_peak * normal_load * lat_mult, 1.0)
-	var f_slide_long := mu_slide * 1.06 * normal_load
+	var f_slide_long := mu_slide * 1.08 * normal_load
 	var f_slide_lat := mu_slide * normal_load * lat_mult
 
 	# Normalized theoretical slip vector inside the Friction Ellipse (handles handbrake naturally)
@@ -140,13 +140,13 @@ static func _eval_brush_1d(sig: float, f_peak: float, f_slide: float) -> float:
 	if a < 0.0001:
 		return 0.0
 	var mag := 0.0
-	if a < 2.4:
-		var s := a / 2.4
+	if a < 2.2:
+		var s := a / 2.2
 		mag = f_peak * (3.0 * s - 3.0 * s * s + s * s * s) * 0.98
-	elif a <= 3.8:
-		var p := (a - 2.4) / 1.4
+	elif a <= 4.2:
+		var p := (a - 2.2) / 2.0
 		mag = f_peak * (0.98 + 0.02 * sin(p * PI) - 0.02 * p)
 	else:
-		var excess := clampf((a - 3.8) / 4.5, 0.0, 1.0)
+		var excess := clampf((a - 4.2) / 5.5, 0.0, 1.0)
 		mag = lerpf(f_peak * 0.96, f_slide, excess)
 	return signf(sig) * mag

@@ -112,6 +112,7 @@ var _tune_boost_slider: HSlider
 var _tune_boost_val: Label
 var _tune_bias_slider: HSlider
 var _tune_bias_val: Label
+var _tune_tire_btns: Array[Button] = []
 var _tune_reset_btn: Button
 var _tune_syncing: bool = false
 
@@ -407,7 +408,24 @@ func set_tuning_context(info: Dictionary) -> void:
 	var bias := float(info.get("brake_bias", 0.65))
 	_tune_bias_slider.value = bias * 100.0
 	_tune_bias_val.text = "%d%% Ön" % int(round(bias * 100.0))
+	var tc_idx := int(info.get("tire_compound", 0))
+	_update_tire_compound_btns(tc_idx)
 	_tune_syncing = false
+
+
+func _update_tire_compound_btns(active_idx: int) -> void:
+	for i in range(_tune_tire_btns.size()):
+		var b := _tune_tire_btns[i]
+		var on := (i == active_idx)
+		var sn := StyleBoxFlat.new()
+		sn.bg_color = Color(0.92, 0.48, 0.14) if on else Color(0.14, 0.17, 0.22)
+		sn.set_corner_radius_all(10)
+		var sh := StyleBoxFlat.new()
+		sh.bg_color = Color(0.98, 0.56, 0.20) if on else Color(0.19, 0.23, 0.30)
+		sh.set_corner_radius_all(10)
+		b.add_theme_stylebox_override("normal", sn)
+		b.add_theme_stylebox_override("hover", sh)
+		b.add_theme_color_override("font_color", Color.WHITE if on else Color(0.75, 0.80, 0.88))
 
 
 func update_clock() -> void:
@@ -1362,6 +1380,36 @@ func _build_tuning_app(parent: Control) -> Control:
 			tuning_changed.emit("brake_bias", v / 100.0)
 	)
 	rvb.add_child(bias_pack[0])
+
+	# Tire Compound selector (Street / Semi-Slick / Slick)
+	var tc_vb := VBoxContainer.new()
+	tc_vb.add_theme_constant_override("separation", 6)
+	var tc_lbl := Label.new()
+	tc_lbl.text = "Lastik Hamuru"
+	tc_lbl.add_theme_font_size_override("font_size", 15)
+	tc_lbl.add_theme_color_override("font_color", Color(0.84, 0.88, 0.94))
+	tc_vb.add_child(tc_lbl)
+	var tc_hb := HBoxContainer.new()
+	tc_hb.add_theme_constant_override("separation", 8)
+	_tune_tire_btns.clear()
+	var tc_names: Array[String] = ["Street", "Semi-Slick", "Slick"]
+	for ti in range(tc_names.size()):
+		var tb := Button.new()
+		tb.text = tc_names[ti]
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.custom_minimum_size = Vector2(0, 38)
+		tb.add_theme_font_size_override("font_size", 14)
+		var captured_i := ti
+		tb.pressed.connect(func():
+			_update_tire_compound_btns(captured_i)
+			if not _tune_syncing:
+				tuning_changed.emit("tire_compound", float(captured_i))
+		)
+		tc_hb.add_child(tb)
+		_tune_tire_btns.append(tb)
+	_update_tire_compound_btns(0)
+	tc_vb.add_child(tc_hb)
+	rvb.add_child(tc_vb)
 
 	return outer
 

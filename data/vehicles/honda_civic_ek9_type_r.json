@@ -12,7 +12,8 @@
     "rear_diff_type": "open",
     "lsd_lock_ratio": 0.35,
     "front_lsd_lock": 0.42,
-    "tcs_slip_threshold": 0.28
+    "tcs_slip_threshold": 0.24,
+    "auto_launch_clutch_min": 0.56
   },
   "chassis": {
     "curb_weight_kg": 1070.0,
@@ -65,7 +66,11 @@
     "rear_radius_m": 0.298,
     "front_width_m": 0.195,
     "rear_width_m": 0.195,
-    "base_grip": 0.85,
+    "base_grip": 0.86,
+    "front_lat_grip_mult": 1.01,
+    "rear_lat_grip_mult": 1.03,
+    "front_lat_stiff_mult": 1.00,
+    "rear_lat_stiff_mult": 1.05,
     "static_camber_front_deg": -1.5,
     "static_camber_rear_deg": -0.9,
     "toe_front_deg": 0.12,
@@ -78,12 +83,24 @@
     "freq_front_hz": 1.66,
     "freq_rear_hz": 1.62,
     "travel_m": 0.23,
-    "arb_front_ratio": 0.26,
-    "arb_rear_ratio": 0.42,
+    "arb_front_ratio": 0.30,
+    "arb_rear_ratio": 0.38,
     "arb_damping_ratio": 0.12,
     "roll_center_front_ratio": 0.26,
     "roll_center_rear_ratio": 0.46,
     "steering_ratio": 15.2
+  },
+  "steering": {
+    "max_steer_deg": 34.0,
+    "high_speed_deg": 9.5,
+    "speed_start_kmh": 18.0,
+    "speed_ref_kmh": 125.0,
+    "countersteer_unlock": 1.0,
+    "gamma": 1.22,
+    "sensitivity": 1.0,
+    "smoothing": 4.4,
+    "return_smoothing": 7.2,
+    "keyboard_rate": 4.6
   },
   "brakes": {
     "max_brake_torque_nm": 3050.0,

@@ -10,6 +10,10 @@ extends Node3D
 
 const CarPlaySystemScript := preload("res://scripts/ui/carplay_system.gd")
 
+@export var load_test_world: bool = true
+@export var spawn_origin: Vector3 = Vector3.ZERO
+@export var spawn_yaw_deg: float = 0.0
+
 var test_world: Node3D
 var player: OnFootPlayer
 var hud: HudOverlay
@@ -22,21 +26,25 @@ var _next_vehicle_id: int = 1
 
 
 func _ready() -> void:
-	# 1. Load CSG Test World
-	var world_scene := load("res://scenes/test_world/test_world.tscn") as PackedScene
-	if world_scene:
-		test_world = world_scene.instantiate()
-		add_child(test_world)
+	# 1. Load CSG Test World (disabled on custom Terrain3D maps)
+	if load_test_world:
+		var world_scene := load("res://scenes/test_world/test_world.tscn") as PackedScene
+		if world_scene:
+			test_world = world_scene.instantiate()
+			add_child(test_world)
 
-	# 2. Spawn all 3 real-world v1 test cars side-by-side in the paddock
-	_spawn_paddock_vehicle("civic", Vector3(-6.0, 0.55, 0.0))
-	_spawn_paddock_vehicle("supra", Vector3(0.0, 0.55, 0.0))
-	_spawn_paddock_vehicle("impreza", Vector3(6.0, 0.55, 0.0))
+	# 2. Spawn all 3 real-world v1 test cars side-by-side at spawn_origin
+	var spawn_basis := Basis(Vector3.UP, deg_to_rad(spawn_yaw_deg))
+	var lateral := 6.0 if load_test_world else 4.0
+	_spawn_paddock_vehicle("civic", spawn_origin + spawn_basis * Vector3(-lateral, 0.55, 0.0), spawn_yaw_deg)
+	_spawn_paddock_vehicle("supra", spawn_origin + spawn_basis * Vector3(0.0, 0.55, 0.0), spawn_yaw_deg)
+	_spawn_paddock_vehicle("impreza", spawn_origin + spawn_basis * Vector3(lateral, 0.55, 0.0), spawn_yaw_deg)
 
 	# 3. Spawn OnFootPlayer in front of the paddock cars
 	player = OnFootPlayer.new()
 	player.name = "OnFootPlayer"
-	player.position = Vector3(0.0, 0.1, 6.0)
+	player.position = spawn_origin + spawn_basis * Vector3(0.0, 0.15, 6.0)
+	player.rotation_degrees.y = spawn_yaw_deg
 	add_child(player)
 
 	# 4. Build 2D HUD & Multiplayer Menu
@@ -66,13 +74,14 @@ func _ready() -> void:
 	NetworkManager.vehicle_state_received.connect(_on_remote_vehicle_state)
 
 
-func _spawn_paddock_vehicle(preset_key: String, spawn_pos: Vector3) -> VehicleController:
+func _spawn_paddock_vehicle(preset_key: String, spawn_pos: Vector3, yaw_deg: float = 0.0) -> VehicleController:
 	var car := VehicleController.new()
 	car.name = "Vehicle_" + preset_key
 	car.vehicle_preset = preset_key
 	car.vehicle_id = _next_vehicle_id
 	_next_vehicle_id += 1
 	car.position = spawn_pos
+	car.rotation_degrees.y = yaw_deg
 	car.add_to_group("vehicles")
 	add_child(car)
 	local_vehicles[preset_key] = car

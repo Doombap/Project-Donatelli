@@ -62,6 +62,13 @@ var _smoothed_v_lat: float = 0.0
 var _patch_omega: float = 0.0
 var _visual_comp: float = 0.08
 var _static_camber_deg: float = -1.2
+var _axle_lat_grip_mult: float = 1.0
+var _axle_lat_stiff_mult: float = 1.0
+
+
+func apply_config_tire_bias(cfg: VehicleConfig) -> void:
+	_axle_lat_grip_mult = cfg.front_lat_grip_mult if is_front else cfg.rear_lat_grip_mult
+	_axle_lat_stiff_mult = cfg.front_lat_stiff_mult if is_front else cfg.rear_lat_stiff_mult
 
 
 func attach_glb_wheel_pivots(steer_pivot: Node3D, spin_pivot: Node3D) -> void:
@@ -83,6 +90,7 @@ func setup(body: RigidBody3D, cfg: VehicleConfig, wheel_visual_node: Node3D = nu
 	tire_base_grip = cfg.tire_base_grip
 	tire_stiffness_long = cfg.tire_stiffness_long
 	tire_stiffness_lat = cfg.tire_stiffness_lat
+	apply_config_tire_bias(cfg)
 	_static_camber_deg = cfg.static_camber_front_deg if is_front else cfg.static_camber_rear_deg
 	var toe_deg := cfg.toe_front_deg if is_front else cfg.toe_rear_deg
 	# Positive toe_deg = toe-out: Left turns +deg (left), Right turns -deg (right)
@@ -216,10 +224,12 @@ func update_suspension(dt: float, anti_roll_force: float) -> void:
 	contact_point = _shape_cast.get_collision_point(0)
 	contact_normal = _shape_cast.get_collision_normal(0)
 
-	# Detect surface material metadata on the collider
+	# Detect surface material metadata on the collider (Terrain3D off-road -> dirt)
 	var collider := _shape_cast.get_collider(0)
 	if collider and collider.has_meta("surface_id"):
 		current_surface = SurfaceData.get_preset(str(collider.get_meta("surface_id")))
+	elif collider and (collider.get_class() == "Terrain3D" or "terrain" in collider.name.to_lower()):
+		current_surface = SurfaceData.get_preset("dirt")
 	else:
 		current_surface = SurfaceData.get_preset("dry_asphalt")
 
@@ -240,10 +250,12 @@ func update_suspension(dt: float, anti_roll_force: float) -> void:
 	var f_spring := spring_stiffness * compression
 	var damp_coeff := bump_damping if compression_vel >= 0.0 else rebound_damping
 	var f_damp := damp_coeff * compression_vel
-	# Bump-stop progressive stiffness near full travel
+	# Smooth progressive quadratic rubber bump-stop (eliminates harsh single-tick load spikes!)
 	var bump_stop := 0.0
-	if compression > max_travel * 0.85:
-		bump_stop = (compression - max_travel * 0.85) * spring_stiffness * 3.5
+	var bs_start := max_travel * 0.78
+	if compression > bs_start:
+		var bs_u := clampf((compression - bs_start) / maxf(max_travel - bs_start, 0.01), 0.0, 1.5)
+		bump_stop = (bs_u * bs_u) * spring_stiffness * (max_travel * 0.65)
 
 	var nominal_corner_load := maxf(_static_sag * spring_stiffness, 1500.0)
 	normal_load = clampf(f_spring + f_damp + bump_stop + anti_roll_force, 0.0, nominal_corner_load * 3.4)
@@ -317,7 +329,7 @@ func update_tire_and_drive(
 	# - On dry asphalt: wheelspin breaks loose cleanly at 70-100% throttle when torque exceeds grip (e.g. Supra 1st, Rev->1st snap)
 	# - On slick surfaces (wet/dirt/gravel/ice): breaks loose naturally at lower throttle proportional to surface grip!
 	var surf_mu := tire_base_grip * current_surface.grip_multiplier
-	var max_road_torque := surf_mu * 1.10 * normal_load * radius
+	var max_road_torque := surf_mu * 1.14 * normal_load * radius
 	var surf_stiff := tire_stiffness_long * current_surface.slip_stiffness_multiplier
 	# Match BrushTireModel's real cubic slope (~0.85x effective secant) so Fx == drive_torque / radius!
 	var k_tire := (0.85 * surf_stiff * normal_load * radius * radius) / maxf(absf(v_long), 3.5)
@@ -391,12 +403,10 @@ func update_tire_and_drive(
 	var roll_tilt_rad := asin(clampf(wheel_basis.y.dot(wheel_right), -0.35, 0.35))
 	var wheel_camber_rad := deg_to_rad(_static_camber_deg + bump_gain_deg + caster_gain_deg) + (roll_tilt_rad * side_sign)
 
-	# 2. Compute Brush tire forces in-place (zero per-tick heap allocation)
-	# Rear axle carries natural positive understeer stability (+14% cornering stiffness, +6% lateral grip
-	# when handbrake is released) so cars straighten cleanly instead of infinitely sliding sideways!
-	var axle_lat_stiff := tire_stiffness_lat * (1.0 if is_front else 1.06)
-	var rear_bonus := lerpf(1.0, 1.06, clampf((lateral_grip_mult - 0.70) / 0.30, 0.0, 1.0))
-	var axle_lat_grip := lateral_grip_mult * (1.0 if is_front else rear_bonus)
+	# 2. Compute Brush tire forces in-place using data-driven per-axle tire balance from VehicleConfig
+	var axle_lat_stiff := tire_stiffness_lat * _axle_lat_stiff_mult
+	var axle_bias := lerpf(1.0, _axle_lat_grip_mult, clampf((lateral_grip_mult - 0.70) / 0.30, 0.0, 1.0)) if not is_front else _axle_lat_grip_mult
+	var axle_lat_grip := lateral_grip_mult * axle_bias
 	var tire_out := BrushTireModel.compute_forces(
 		normal_load,
 		v_long,

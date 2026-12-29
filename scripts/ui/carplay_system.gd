@@ -183,7 +183,7 @@ func _push_tuning_context(vehicle: VehicleController) -> void:
 	var cfg := vehicle.config
 	var has_dccd := (cfg.center_diff_type == "dccd")
 	var has_turbo := ("turbo" in cfg.aspiration.to_lower())
-	var supported := has_dccd or has_turbo
+	var supported := true
 	if not _stock_tuning_cache.has(cfg.id):
 		_stock_tuning_cache[cfg.id] = {
 			"abs_enabled": vehicle.abs_enabled,
@@ -192,6 +192,7 @@ func _push_tuning_context(vehicle: VehicleController) -> void:
 			"dccd_lock": cfg.center_dccd_lock,
 			"max_boost_bar": cfg.turbo_max_boost_bar,
 			"brake_bias": cfg.front_brake_bias,
+			"tire_compound": vehicle.tire_compound,
 		}
 	_screen_ui.set_tuning_context({
 		"supported": supported,
@@ -205,6 +206,7 @@ func _push_tuning_context(vehicle: VehicleController) -> void:
 		"dccd_lock": cfg.center_dccd_lock,
 		"max_boost_bar": cfg.turbo_max_boost_bar,
 		"brake_bias": cfg.front_brake_bias,
+		"tire_compound": vehicle.tire_compound,
 	})
 
 
@@ -227,6 +229,8 @@ func _on_tuning_changed(key: String, value: float) -> void:
 			cfg.turbo_max_boost_bar = clampf(value, 0.6, 1.6)
 		"brake_bias":
 			cfg.front_brake_bias = clampf(value, 0.55, 0.75)
+		"tire_compound":
+			_active_vehicle.set_tire_compound(int(round(value)))
 
 
 func _on_tuning_reset() -> void:
@@ -242,6 +246,7 @@ func _on_tuning_reset() -> void:
 	cfg.center_dccd_lock = float(def["dccd_lock"])
 	cfg.turbo_max_boost_bar = float(def["max_boost_bar"])
 	cfg.front_brake_bias = float(def["brake_bias"])
+	_active_vehicle.set_tire_compound(int(def.get("tire_compound", 0)))
 	_push_tuning_context(_active_vehicle)
 
 

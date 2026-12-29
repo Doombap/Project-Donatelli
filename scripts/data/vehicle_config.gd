@@ -19,6 +19,7 @@ extends Resource
 @export var front_lsd_lock: float = 0.35
 @export var rear_lsd_lock: float = 0.45
 @export var center_dccd_lock: float = 0.35
+@export var auto_launch_clutch_min: float = 0.52
 
 # Chassis
 @export var curb_weight_kg: float = 1070.0
@@ -60,6 +61,10 @@ extends Resource
 @export var tire_base_grip: float = 1.12
 @export var tire_stiffness_long: float = 14.0
 @export var tire_stiffness_lat: float = 11.5
+@export var front_lat_grip_mult: float = 1.00
+@export var rear_lat_grip_mult: float = 1.00
+@export var front_lat_stiff_mult: float = 1.00
+@export var rear_lat_stiff_mult: float = 1.00
 @export var static_camber_front_deg: float = -1.2
 @export var static_camber_rear_deg: float = -1.0
 @export var toe_front_deg: float = 0.0 ## Positive = toe-out, Negative = toe-in
@@ -99,6 +104,15 @@ extends Resource
 @export var roll_center_rear_ratio: float = 0.46
 @export var steering_ratio: float = 15.0 ## Lower = quicker steering rack (13.0 quick rack)
 @export var max_steer_deg: float = 34.0
+@export var steer_high_speed_deg: float = 13.5
+@export var steer_speed_start_kmh: float = 28.0
+@export var steer_speed_ref_kmh: float = 125.0
+@export var steer_countersteer_unlock: float = 1.0
+@export var steer_gamma: float = 1.22
+@export var steer_sensitivity: float = 1.0
+@export var steer_smoothing: float = 8.2
+@export var steer_return_smoothing: float = 11.0
+@export var keyboard_steer_rate: float = 5.2
 
 # Cabin & Seat
 @export var is_rhd: bool = false
@@ -149,6 +163,7 @@ static func load_from_json(json_path: String) -> VehicleConfig:
 	cfg.front_lsd_lock = float(dt.get("front_lsd_lock", cfg.lsd_lock_ratio if cfg.drivetrain_layout == "FWD" else 0.25))
 	cfg.rear_lsd_lock = float(dt.get("rear_lsd_lock", cfg.lsd_lock_ratio))
 	cfg.center_dccd_lock = float(dt.get("center_dccd_lock", 0.35))
+	cfg.auto_launch_clutch_min = float(dt.get("auto_launch_clutch_min", cfg.auto_launch_clutch_min))
 
 	var ch: Dictionary = data.get("chassis", {})
 	cfg.curb_weight_kg = float(ch.get("curb_weight_kg", cfg.curb_weight_kg))
@@ -210,6 +225,10 @@ static func load_from_json(json_path: String) -> VehicleConfig:
 	cfg.tire_base_grip = float(ti.get("base_grip", cfg.tire_base_grip))
 	cfg.tire_stiffness_long = float(ti.get("stiffness_long", cfg.tire_stiffness_long))
 	cfg.tire_stiffness_lat = float(ti.get("stiffness_lat", cfg.tire_stiffness_lat))
+	cfg.front_lat_grip_mult = float(ti.get("front_lat_grip_mult", cfg.front_lat_grip_mult))
+	cfg.rear_lat_grip_mult = float(ti.get("rear_lat_grip_mult", cfg.rear_lat_grip_mult))
+	cfg.front_lat_stiff_mult = float(ti.get("front_lat_stiff_mult", cfg.front_lat_stiff_mult))
+	cfg.rear_lat_stiff_mult = float(ti.get("rear_lat_stiff_mult", cfg.rear_lat_stiff_mult))
 	cfg.static_camber_front_deg = float(ti.get("static_camber_front_deg", cfg.static_camber_front_deg))
 	cfg.static_camber_rear_deg = float(ti.get("static_camber_rear_deg", cfg.static_camber_rear_deg))
 	cfg.toe_front_deg = float(ti.get("toe_front_deg", cfg.toe_front_deg))
@@ -234,6 +253,19 @@ static func load_from_json(json_path: String) -> VehicleConfig:
 		cfg.roll_center_rear_ratio = float(su.get("roll_center_rear_ratio", cfg.roll_center_rear_ratio))
 		cfg.steering_ratio = float(su.get("steering_ratio", cfg.steering_ratio))
 		cfg._apply_custom_suspension(ff, fr, trv, arbf, arbr)
+
+	var st: Dictionary = data.get("steering", {})
+	if not st.is_empty():
+		cfg.max_steer_deg = float(st.get("max_steer_deg", cfg.max_steer_deg))
+		cfg.steer_high_speed_deg = float(st.get("high_speed_deg", cfg.steer_high_speed_deg))
+		cfg.steer_speed_start_kmh = float(st.get("speed_start_kmh", cfg.steer_speed_start_kmh))
+		cfg.steer_speed_ref_kmh = float(st.get("speed_ref_kmh", cfg.steer_speed_ref_kmh))
+		cfg.steer_countersteer_unlock = float(st.get("countersteer_unlock", cfg.steer_countersteer_unlock))
+		cfg.steer_gamma = float(st.get("gamma", cfg.steer_gamma))
+		cfg.steer_sensitivity = float(st.get("sensitivity", cfg.steer_sensitivity))
+		cfg.steer_smoothing = float(st.get("smoothing", cfg.steer_smoothing))
+		cfg.steer_return_smoothing = float(st.get("return_smoothing", cfg.steer_return_smoothing))
+		cfg.keyboard_steer_rate = float(st.get("keyboard_rate", cfg.keyboard_steer_rate))
 	return cfg
 
 

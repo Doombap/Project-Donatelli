@@ -35,7 +35,7 @@ static func get_preset(id: String) -> SurfaceData:
 		"dry_asphalt":
 			s.display_name = "Dry Asphalt"
 			s.grip_multiplier = 1.00
-			s.sliding_grip_ratio = 0.76
+			s.sliding_grip_ratio = 0.81
 			s.slip_stiffness_multiplier = 1.05
 			s.rolling_resistance = 0.013
 			s.roughness_amplitude = 0.003

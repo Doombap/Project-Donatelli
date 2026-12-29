@@ -34,6 +34,7 @@ var clutch_kick_boost: float = 0.0
 
 var _shift_cooldown: float = 0.0
 var _prev_clutch_eng: float = 1.0
+var _clutch_release_window: float = 0.0
 var _shift_had_clutch: bool = false
 var _driveline_torque: float = 0.0
 var _driveline_vel: float = 0.0
@@ -133,9 +134,12 @@ func step(
 			elif target_gear <= 0:
 				last_shift_quality = "GOOD"
 				last_shift_severity = 0.14
-			elif (not _shift_had_clutch and raw_throttle > 0.55) or (is_downshift and sync_rpm > config.redline_rpm * 1.04):
+			elif (is_downshift and sync_rpm > config.redline_rpm * 1.04) or (is_downshift and not _shift_had_clutch and rpm_diff > 2000.0):
 				last_shift_quality = "GRIND"
 				last_shift_severity = 0.85
+			elif not _shift_had_clutch and raw_throttle > 0.55:
+				last_shift_quality = "ROUGH"
+				last_shift_severity = 0.36
 			elif rpm_diff <= 480.0:
 				last_shift_quality = "PERFECT"
 				last_shift_severity = 0.12
@@ -222,12 +226,18 @@ func step(
 		# Manual mode: direct full clutch engagement when pedal is released
 		clutch_engagement = move_toward(clutch_engagement, 1.0, dt * 24.0)
 	else:
-		# Auto mode: gentle launch slip only below ~14 km/h so engine doesn't bog from standstill
-		if absf(forward_speed_mps) < 4.0 and eff_throttle > 0.05 and wheel_rpm < 2200.0:
-			var target_launch := lerpf(0.38, 1.0, clampf(absf(forward_speed_mps) / 3.8, 0.0, 1.0))
+		# Auto mode: data-driven launch clutch modulation below ~20 km/h so engine stays in torque band
+		if absf(forward_speed_mps) < 5.5 and eff_throttle > 0.05 and wheel_rpm < 3200.0:
+			var target_launch := lerpf(config.auto_launch_clutch_min, 1.0, clampf(absf(forward_speed_mps) / 5.2, 0.0, 1.0))
 			clutch_engagement = move_toward(clutch_engagement, target_launch, dt * 16.0)
 		else:
 			clutch_engagement = move_toward(clutch_engagement, 1.0, dt * 18.0)
+
+	# Genuine clutch-release window: prevents normal acceleration from falsely firing clutch_kick_boost!
+	if _prev_clutch_eng < 0.72 and clutch_engagement > _prev_clutch_eng + 0.01:
+		_clutch_release_window = 0.45
+	else:
+		_clutch_release_window = maxf(0.0, _clutch_release_window - dt)
 
 	# Clutch disc friction heating & high-temp slip fade
 	var rpm_slip := absf(rpm - wheel_rpm)
@@ -296,12 +306,12 @@ func step(
 			# Engine flywheel reacts to the exact opposite torque (-t_clutch): true angular momentum conservation!
 			var net_eng_t := (engine_torque + idle_gov) - t_clutch
 			omega_e += (net_eng_t / i_fly) * dt * 0.85
-			# Track real flywheel energy dump for telemetry & TCS bypass
+			# Track real flywheel energy dump ONLY during an actual clutch release (no false triggers!)
 			var dump_norm := clampf((t_clutch - maxf(engine_torque, 0.0)) / maxf(config.peak_torque_nm, 100.0), 0.0, 1.0)
-			if dump_norm > 0.08 and eff_throttle > 0.15:
+			if _clutch_release_window > 0.0 and dump_norm > 0.12 and eff_throttle > 0.15:
 				clutch_kick_boost = maxf(clutch_kick_boost, dump_norm)
 			else:
-				clutch_kick_boost = move_toward(clutch_kick_boost, 0.0, dt * 3.5)
+				clutch_kick_boost = move_toward(clutch_kick_boost, 0.0, dt * 4.5)
 
 	_prev_clutch_eng = clutch_engagement
 	rpm = clampf(omega_e * (60.0 / TAU), config.idle_rpm * 0.88, config.redline_rpm + 180.0)
@@ -332,9 +342,9 @@ func step(
 			# and locks toward 50/50 when rear spins faster than front so AWD pulls straight!
 			var front_spin := maxf(absf(front_avg_omega) - absf(rear_avg_omega), 0.0)
 			var rear_spin := maxf(absf(rear_avg_omega) - absf(front_avg_omega), 0.0)
-			var slip_rear := clampf(front_spin * 0.035, 0.0, 0.10)
-			var slip_front := clampf(rear_spin * 0.08, 0.0, 0.16)
-			eff_front_split = clampf(eff_front_split - slip_rear + slip_front, 0.25, 0.50)
+			var slip_rear := clampf(front_spin * 0.04, 0.0, 0.12)
+			var slip_front := clampf(rear_spin * 0.14, 0.0, 0.25)
+			eff_front_split = clampf(eff_front_split - slip_rear + slip_front, 0.25, 0.55)
 			eff_rear_split = 1.0 - eff_front_split
 		elif eff_throttle <= 0.15:
 			# Overrun / engine braking: stabilize toward 50/50 so off-throttle deceleration doesn't overload rear axle
@@ -402,8 +412,8 @@ func _update_auto_shift(raw_throttle: float, raw_brake: float, forward_speed_mps
 			_begin_shift(-1)
 			return
 
-		# Use true ground-speed RPM with wide hysteresis; under braking, downshift proactively like a sport DSG
-		var upshift_rpm := lerpf(config.redline_rpm * 0.62, config.redline_rpm * 0.92, clampf(raw_throttle, 0.0, 1.0))
+		# Use true ground-speed RPM with wide hysteresis; full throttle revs cleanly near redline (0.965x)
+		var upshift_rpm := lerpf(config.redline_rpm * 0.62, config.redline_rpm * 0.965, clampf(raw_throttle, 0.0, 1.0))
 		var downshift_rpm := lerpf(config.idle_rpm + 1150.0, config.redline_rpm * 0.44, clampf(raw_throttle, 0.0, 1.0))
 		if raw_brake > 0.15:
 			downshift_rpm = maxf(downshift_rpm, lerpf(config.redline_rpm * 0.34, config.redline_rpm * 0.48, clampf(raw_brake, 0.0, 1.0)))

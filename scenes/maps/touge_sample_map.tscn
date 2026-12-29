@@ -1,0 +1,193 @@
+[gd_scene format=3 uid="uid://cs738o7wai6vw"]
+
+[ext_resource type="Script" uid="uid://ciom2st8kgdk8" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://bxp3i4cnonh8y" path="res://addons/road-generator/nodes/road_manager.gd" id="2_rm"]
+[ext_resource type="Script" uid="uid://cph7euje06kel" path="res://addons/road-generator/nodes/road_container.gd" id="3_rc"]
+[ext_resource type="Script" uid="uid://difs1qg4mpcpw" path="res://addons/road-generator/nodes/road_point.gd" id="4_rp"]
+[ext_resource type="Script" uid="uid://dg25avte7aket" path="res://addons/road-generator/connectors/terrain3d_road_connector.gd" id="5_conn"]
+[ext_resource type="Script" uid="uid://cw4jkkwodfgeb" path="res://scripts/world/touge_decor_builder.gd" id="6_decor"]
+[ext_resource type="Terrain3DMaterial" uid="uid://dfg0qlfh5u48h" path="res://scenes/maps/touge_terrain_data/material.tres" id="7_t3dmat"]
+[ext_resource type="Terrain3DAssets" uid="uid://co23bxv771dgc" path="res://scenes/maps/touge_terrain_data/assets.tres" id="8_t3dassets"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat_alpine"]
+sky_top_color = Color(0.24, 0.46, 0.78, 1)
+sky_horizon_color = Color(0.72, 0.81, 0.9, 1)
+ground_bottom_color = Color(0.18, 0.24, 0.16, 1)
+ground_horizon_color = Color(0.66, 0.74, 0.8, 1)
+sun_angle_max = 28.0
+
+[sub_resource type="Sky" id="Sky_alpine"]
+sky_material = SubResource("SkyMat_alpine")
+
+[sub_resource type="Environment" id="Env_alpine"]
+background_mode = 2
+sky = SubResource("Sky_alpine")
+ambient_light_source = 3
+ambient_light_energy = 0.85
+tonemap_mode = 3
+fog_enabled = true
+fog_light_color = Color(0.74, 0.82, 0.9, 1)
+fog_density = 0.0018
+fog_sky_affect = 0.25
+
+[node name="TougeSampleMap" type="Node3D" unique_id=1441843939]
+script = ExtResource("1_main")
+load_test_world = false
+spawn_origin = Vector3(0, 12.1, 12)
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=526733413]
+environment = SubResource("Env_alpine")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=806216693]
+transform = Transform3D(0.766044, -0.454519, 0.454519, 0, 0.707107, 0.707107, -0.642788, -0.541675, 0.541675, 0, 80, 0)
+light_color = Color(1, 0.95, 0.86, 1)
+light_energy = 1.35
+shadow_enabled = true
+
+[node name="Terrain3D" type="Terrain3D" parent="." unique_id=1470213983]
+data_directory = "res://scenes/maps/touge_terrain_data"
+material = ExtResource("7_t3dmat")
+assets = ExtResource("8_t3dassets")
+collision_mode = 3
+displacement_sharpness = 0.5
+show_checkered = true
+top_level = true
+metadata/_edit_lock_ = true
+
+[node name="RoadManager" type="Node3D" parent="." unique_id=836703727]
+script = ExtResource("2_rm")
+
+[node name="Road_TougeLoop" type="Node3D" parent="RoadManager" unique_id=893733043]
+script = ExtResource("3_rc")
+density = 2.5
+
+[node name="TP_01" type="Node3D" parent="RoadManager/Road_TougeLoop" unique_id=1610388076]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 12, 45)
+script = ExtResource("4_rp")
+traffic_dir = Array[int]([2, 2, 1])
+lanes = Array[int]([2, 4, 2])
+prior_mag = 31.831
+next_mag = 34.0
+prior_pt_init = NodePath("../TP_12")
+next_pt_init = NodePath("../TP_02")
+
+[node name="TP_02" type="Node3D" parent="RoadManager/Road_TougeLoop" unique_id=2048422857]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 12, -55)
+script = ExtResource("4_rp")
+traffic_dir = Array[int]([2, 2, 1])
+lanes = Array[int]([2, 4, 2])
+prior_mag = 34.0
+next_mag = 30.721
+prior_pt_init = NodePath("../TP_01")
+next_pt_init = NodePath("../TP_03")
+
+[node name="TP_03" type="Node3D" parent="RoadManager/Road_TougeLoop" unique_id=1290674559]
+transform = Transform3D(-0.649117, 0, -0.760689, 0, 1, 0, 0.760689, 0, -0.649117, -42, 14.5, -135)
+script = ExtResource("4_rp")
+traffic_dir = Array[int]([2, 2, 1])
+lanes = Array[int]([2, 4, 2])
+prior_mag = 30.721
+next_mag = 28.707
+prior_pt_init = NodePath("../TP_02")
+next_pt_init = NodePath("../TP_04")
+
+[node name="TP_04" type="Node3D" parent="RoadManager/Road_TougeLoop" unique_id=929949083]
+transform = Transform3D(0.21907, 0, -0.975709, 0, 1, 0, 0.975709, 0, 0.21907, -122, 20, -162)
+script = ExtResource("4_rp")
+traffic_dir = Array[int]([2, 2, 1])
+lanes = Array[int]([2, 4, 2])
+prior_mag = 28.707
+next_mag = 26.45
+prior_pt_init = NodePath("../TP_03")
+next_pt_init = NodePath("../TP_05")
+
+[node name="TP_05" type="Node3D" parent="RoadManager/Road_TougeLoop" unique_id=1732754162]
+transform = Transform3D(0.97723, 0, -0.212183, 0, 1, 0, 0.212183, 0, 0.97723, -178, 26.5, -108)
+script = ExtResource("4_rp")
+traffic_dir = Array[int]([2, 2, 1])
+lanes = Array[int]([2, 4, 2])
+prior_mag = 26.45
+next_mag = 27.78
+prior_pt_init = NodePath("../TP_04")
+next_pt_init = NodePath("../TP_06")
+
+[node name="TP_06" type="Node3D" parent="RoadManager/Road_TougeLoop" unique_id=648487800]
+transform = Transform3D(0.998496, 0, 0.054827, 0, 1, 0, -0.054827, 0, 0.998496, -148, 31.5, -32)
+script = ExtResource("4_rp")
+traffic_dir = Array[int]([2, 2, 1])
+lanes = Array[int]([2, 4, 2])
+prior_mag = 27.78
+next_mag = 31.013
+prior_pt_init = NodePath("../TP_05")
+next_pt_init = NodePath("../TP_07")
+
+[node name="TP_07" type="Node3D" parent="RoadManager/Road_TougeLoop" unique_id=296188710]
+transform = Transform3D(0.987536, 0, 0.157393, 0, 1, 0, -0.157393, 0, 0.987536, -172, 34, 56)
+script = ExtResource("4_rp")
+traffic_dir = Array[int]([2, 2, 1])
+lanes = Array[int]([2, 4, 2])
+prior_mag = 31.013
+next_mag = 33.382
+prior_pt_init = NodePath("../TP_06")
+next_pt_init = NodePath("../TP_08")
+
+[node name="TP_08" type="Node3D" parent="RoadManager/Road_TougeLoop" unique_id=1271138565]
+transform = Transform3D(0.600645, 0, 0.799516, 0, 1, 0, -0.799516, 0, 0.600645, -118, 29.5, 138)
+script = ExtResource("4_rp")
+traffic_dir = Array[int]([2, 2, 1])
+lanes = Array[int]([2, 4, 2])
+prior_mag = 33.382
+next_mag = 29.897
+prior_pt_init = NodePath("../TP_07")
+next_pt_init = NodePath("../TP_09")
+
+[node name="TP_09" type="Node3D" parent="RoadManager/Road_TougeLoop" unique_id=820933007]
+transform = Transform3D(-0.048116, 0, 0.998842, 0, 1, 0, -0.998842, 0, -0.048116, -34, 23.5, 164)
+script = ExtResource("4_rp")
+traffic_dir = Array[int]([2, 2, 1])
+lanes = Array[int]([2, 4, 2])
+prior_mag = 29.897
+next_mag = 31.699
+prior_pt_init = NodePath("../TP_08")
+next_pt_init = NodePath("../TP_10")
+
+[node name="TP_10" type="Node3D" parent="RoadManager/Road_TougeLoop" unique_id=1427472467]
+transform = Transform3D(-0.007967, 0, 0.999968, 0, 1, 0, -0.999968, 0, -0.007967, 52, 19.5, 128)
+script = ExtResource("4_rp")
+traffic_dir = Array[int]([2, 2, 1])
+lanes = Array[int]([2, 4, 2])
+prior_mag = 31.699
+next_mag = 21.971
+prior_pt_init = NodePath("../TP_09")
+next_pt_init = NodePath("../TP_11")
+
+[node name="TP_11" type="Node3D" parent="RoadManager/Road_TougeLoop" unique_id=479285337]
+transform = Transform3D(-0.698259, 0, 0.715845, 0, 1, 0, -0.715845, 0, -0.698259, 112, 15.5, 152)
+script = ExtResource("4_rp")
+traffic_dir = Array[int]([2, 2, 1])
+lanes = Array[int]([2, 4, 2])
+prior_mag = 21.971
+next_mag = 25.389
+prior_pt_init = NodePath("../TP_10")
+next_pt_init = NodePath("../TP_12")
+
+[node name="TP_12" type="Node3D" parent="RoadManager/Road_TougeLoop" unique_id=713248719]
+transform = Transform3D(-0.724789, 0, -0.688971, 0, 1, 0, 0.688971, 0, -0.724789, 86, 12.8, 82)
+script = ExtResource("4_rp")
+traffic_dir = Array[int]([2, 2, 1])
+lanes = Array[int]([2, 4, 2])
+prior_mag = 25.389
+next_mag = 31.831
+prior_pt_init = NodePath("../TP_11")
+next_pt_init = NodePath("../TP_01")
+
+[node name="RoadTerrain3DConnector" type="Node" parent="." unique_id=49858316 node_paths=PackedStringArray("terrain", "road_manager")]
+script = ExtResource("5_conn")
+terrain = NodePath("../Terrain3D")
+road_manager = NodePath("../RoadManager")
+offset = -0.18
+edge_margin = 1.5
+edge_falloff = 6.0
+
+[node name="TougeDecor" type="Node3D" parent="." unique_id=1068091734]
+script = ExtResource("6_decor")

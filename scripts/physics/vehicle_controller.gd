@@ -42,7 +42,12 @@ var _hb_ignore_until_release: bool = false
 var abs_enabled: bool = true
 var tcs_enabled: bool = true
 var esc_enabled: bool = false
-var speed_steer_enabled: bool = false
+var speed_steer_enabled: bool = true
+var tire_compound: int = 0 ## 0=Street, 1=Semi-Slick, 2=Slick
+const TIRE_COMPOUND_NAMES := ["Street", "Semi-Slick", "Slick"]
+const TIRE_COMPOUND_GRIP := [1.00, 1.16, 1.32]
+const TIRE_COMPOUND_STIFF := [1.00, 1.24, 1.42]
+var last_eff_max_steer_deg: float = 34.0
 var abs_active: bool = false
 var tcs_active: bool = false
 var esc_active: bool = false
@@ -160,15 +165,16 @@ func load_vehicle(preset_key: String) -> void:
 	input_mgr = VehicleInputManager.new()
 	input_mgr.name = "VehicleInputManager"
 	add_child(input_mgr)
-	# Per-car steering rack speed (22B 13:1 quick rack feels crisper than taller racks)
+	# Per-car data-driven steering rack & smoothing parameters from VehicleConfig
 	var rack_ratio := clampf(15.0 / maxf(config.steering_ratio, 10.0), 0.85, 1.35)
 	input_mgr.stick_deadzone = 0.08
-	input_mgr.steer_sensitivity = 0.82
-	input_mgr.steer_gamma = 1.48
+	input_mgr.steer_sensitivity = config.steer_sensitivity
+	input_mgr.steer_gamma = config.steer_gamma
 	input_mgr.speed_steer_min_scale = 1.0
 	input_mgr.speed_steer_max_kmh = 185.0
-	input_mgr.steer_smoothing = 4.4 * rack_ratio
-	input_mgr.steer_return_smoothing = 6.2 * rack_ratio
+	input_mgr.keyboard_steer_rate = config.keyboard_steer_rate
+	input_mgr.steer_smoothing = config.steer_smoothing * rack_ratio
+	input_mgr.steer_return_smoothing = config.steer_return_smoothing * rack_ratio
 
 
 func _build_chassis_collider() -> void:
@@ -649,7 +655,7 @@ func _physics_process(dt: float) -> void:
 	# 2. TCS (Traction Control System) — positive wheelspin only; yields during clutch-kick & drifting!
 	var tcs_cut := 0.0
 	_tcs_hold = maxf(0.0, _tcs_hold - dt)
-	if tcs_enabled and input_throttle > 0.25 and speed_mps > 3.5 and input_handbrake < 0.2 and drivetrain.clutch_kick_boost < 0.05 and input_clutch < 0.1:
+	if tcs_enabled and input_throttle > 0.25 and speed_mps > 1.5 and input_handbrake < 0.2 and drivetrain.clutch_kick_boost < 0.05 and input_clutch < 0.1:
 		var max_driven_slip := 0.0
 		if config.front_torque_split > 0.05:
 			max_driven_slip = maxf(max_driven_slip, maxf(wheels[0].last_tire_output.slip_ratio, wheels[1].last_tire_output.slip_ratio))
@@ -659,7 +665,7 @@ func _physics_process(dt: float) -> void:
 		var tcs_thresh := config.tcs_slip_threshold * (1.45 if surf_id in ["dirt", "gravel", "ice"] else 1.0)
 		if max_driven_slip > tcs_thresh:
 			_tcs_hold = 0.08
-			tcs_cut = clampf((max_driven_slip - tcs_thresh) * 0.80, 0.0, 0.28)
+			tcs_cut = clampf((max_driven_slip - tcs_thresh) * 1.10, 0.0, 0.36)
 	tcs_active = _tcs_hold > 0.0
 
 	# 3. Progressive Rally Handbrake engagement + smooth grip recovery & AWD rear decoupling
@@ -716,18 +722,27 @@ func _physics_process(dt: float) -> void:
 				brake_per_wheel[i] *= pulse
 	abs_active = _abs_hold > 0.0
 
-	# 5. Speed-sensitive Ackermann steering (toggleable in CarPlay Settings for 1:1 direct AMS2-style rack!)
+	# 5. Slip-angle-aware speed-sensitive Ackermann steering (data-driven from VehicleConfig;
+	# keeps high-speed front tires right at peak grip instead of scrubbing at 38 deg,
+	# while unlocking full max_steer_deg immediately during low-speed turns or countersteering!)
 	var speed_kmh_steer := speed_mps * 3.6
-	var speed_steer_mult := 1.0
 	if input_mgr != null:
-		input_mgr.speed_steer_min_scale = 0.45 if speed_steer_enabled else 1.0
+		input_mgr.speed_steer_min_scale = 1.0
+	var full_lock_rad := deg_to_rad(config.max_steer_deg)
+	var max_steer_rad := full_lock_rad
+	var body_slip_rad := atan2(local_vel.x, maxf(forward_speed, 1.0)) if (speed_mps > 3.0 and forward_speed > 1.0) else 0.0
 	if speed_steer_enabled:
-		if input_mgr != null:
-			speed_steer_mult = lerpf(1.0, 0.38, clampf((speed_kmh_steer - 28.0) / 140.0, 0.0, 1.0))
-		else:
-			speed_steer_mult = 1.0 / (1.0 + pow(maxf(speed_kmh_steer - 18.0, 0.0) / 48.0, 1.40))
-			speed_steer_mult = clampf(speed_steer_mult, 0.14, 1.0)
-	var max_steer_rad := deg_to_rad(config.max_steer_deg) * speed_steer_mult
+		var spd_span := maxf(config.steer_speed_ref_kmh - config.steer_speed_start_kmh, 20.0)
+		var spd_t := clampf((speed_kmh_steer - config.steer_speed_start_kmh) / spd_span, 0.0, 1.0)
+		# Motorsport speed-steering envelope: full 34 deg at crawl -> peak-grip angle at 65..125 km/h
+		var curve_t := 1.0 - pow(1.0 - spd_t, 2.2)
+		var eff_deg := lerpf(config.max_steer_deg, config.steer_high_speed_deg, curve_t)
+		max_steer_rad = deg_to_rad(eff_deg)
+		# Countersteer unlock: when steering opposite to body slip, expand limit by +|body_slip| up to full lock
+		if (input_steer * body_slip_rad) < -0.01:
+			var cs_unlock := absf(body_slip_rad) * config.steer_countersteer_unlock
+			max_steer_rad = minf(max_steer_rad + cs_unlock, full_lock_rad)
+	last_eff_max_steer_deg = rad_to_deg(max_steer_rad)
 	var steer_rad := input_steer * max_steer_rad
 
 	# Damped mechanical caster trail self-alignment (capped to ~13 deg, blends smoothly after handbrake release)
@@ -735,23 +750,16 @@ func _physics_process(dt: float) -> void:
 	var max_caster := minf(maxf(max_steer_rad, deg_to_rad(10.0)), deg_to_rad(13.0))
 	var hb_clear_w := clampf(1.0 - _handbrake_state * 1.15, 0.0, 1.0)
 	if gamepad_countersteer_assist and hb_clear_w > 0.05 and speed_mps > 5.0 and forward_speed > 2.0:
-		var slip_rad := atan2(local_vel.x, maxf(forward_speed, 1.0))
-		var slip_deg := absf(rad_to_deg(slip_rad))
+		var slip_deg := absf(rad_to_deg(body_slip_rad))
 		if slip_deg > 7.5 and absf(input_steer) < 0.40:
 			var hands_off_w := pow(1.0 - clampf(absf(input_steer) / 0.40, 0.0, 1.0), 1.6)
 			var slip_w := clampf((slip_deg - 7.5) / 16.0, 0.0, 1.0)
 			# Gentle velocity-vector alignment with yaw-rate damping (eliminates 30+ deg pendulum snap!)
-			var desired_align := -slip_rad * 0.62 - angular_velocity.y * 0.12
+			var desired_align := -body_slip_rad * 0.62 - angular_velocity.y * 0.12
 			target_caster = clampf(desired_align, -max_caster, max_caster) * hands_off_w * slip_w * hb_clear_w
 	var rack_rate := 2.0 if absf(target_caster) > absf(_caster_steer_rad) else 2.8
 	_caster_steer_rad = move_toward(_caster_steer_rad, target_caster, dt * rack_rate)
-	steer_rad = clampf(steer_rad + _caster_steer_rad, -max_steer_rad, max_steer_rad)
-
-	# Subtle pneumatic-trail self-aligning feel while actively steering
-	if not handbrake_active and absf(input_steer) > 0.05 and speed_mps > 8.0 and absf(forward_speed) > 5.0:
-		var front_mz := wheels[0].last_tire_output.aligning_torque + wheels[1].last_tire_output.aligning_torque
-		var mz_nudge := clampf(front_mz * 0.00035, -0.04, 0.04)
-		steer_rad = clampf(steer_rad + mz_nudge, -max_steer_rad, max_steer_rad)
+	steer_rad = clampf(steer_rad + _caster_steer_rad, -full_lock_rad, full_lock_rad)
 
 	# True trigonometric Ackermann geometry from wheelbase L and front track W
 	var steer_fl := steer_rad
@@ -1050,6 +1058,22 @@ func _update_haptics(speed_kmh: float) -> void:
 		Input.stop_joy_vibration(pads[0])
 
 
+func get_tire_compound_name() -> String:
+	return TIRE_COMPOUND_NAMES[clampi(tire_compound, 0, TIRE_COMPOUND_NAMES.size() - 1)]
+
+
+func set_tire_compound(idx: int) -> void:
+	tire_compound = clampi(idx, 0, TIRE_COMPOUND_NAMES.size() - 1)
+	if config == null:
+		return
+	var g_mult: float = float(TIRE_COMPOUND_GRIP[tire_compound])
+	var s_mult: float = float(TIRE_COMPOUND_STIFF[tire_compound])
+	for w in wheels:
+		w.tire_base_grip = config.tire_base_grip * g_mult
+		w.tire_stiffness_lat = config.tire_stiffness_lat * s_mult
+		w.tire_stiffness_long = config.tire_stiffness_long * lerpf(1.0, s_mult, 0.55)
+
+
 func _on_body_entered(body: Node) -> void:
 	if body == self:
 		return
@@ -1090,6 +1114,9 @@ func get_telemetry() -> Dictionary:
 	return {
 		"vehicle_name": config.display_name,
 		"layout": config.drivetrain_layout,
+		"tire_compound": get_tire_compound_name(),
+		"speed_steer_enabled": speed_steer_enabled,
+		"eff_max_steer_deg": last_eff_max_steer_deg,
 		"speed_kmh": speed_kmh,
 		"rpm": _remote_rpm if is_remote else drivetrain.rpm,
 		"redline_rpm": config.redline_rpm,

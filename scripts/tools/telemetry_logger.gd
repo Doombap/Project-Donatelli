@@ -64,9 +64,9 @@ func start_recording() -> void:
 
 	_file.store_line(
 		"time_s,speed_kmh,v_fwd,v_lat,body_slip_deg,rpm,gear,shift_q,throttle,brake,clt_in,clt_eng,kick,boost,"
-		+ "pad_src,pad_lx,pad_lt,pad_rt,steer_raw,steer_in,steer_deg,caster_deg,pitch_deg,roll_deg,"
-		+ "g_long,g_lat,yaw_rate_rads,yaw_acc_rads2,us_deg,"
-		+ "abs_act,tcs_act,hb_act,hb_state,"
+		+ "pad_src,pad_lx,pad_lt,pad_rt,steer_raw,steer_in,steer_deg,steer_fr_deg,steer_avg_deg,eff_max_steer_deg,caster_deg,pitch_deg,roll_deg,"
+		+ "g_long,g_lat,yaw_rate_rads,yaw_acc_rads2,yaw_gain,us_deg,"
+		+ "abs_act,tcs_act,hb_act,hb_state,speed_steer_en,tire_compound,"
 		+ "comp_fl,comp_fr,comp_rl,comp_rr,svel_fl,svel_fr,svel_rl,svel_rr,"
 		+ "fz_fl,fz_fr,fz_rl,fz_rr,fx_fl,fx_fr,fx_rl,fx_rr,fy_fl,fy_fr,fy_rl,fy_rr,"
 		+ "om_fl,om_fr,om_rl,om_rr,"
@@ -90,6 +90,8 @@ func start_recording() -> void:
 	_timeline.clear()
 	_stats = {
 		"car": str(_vehicle.config.display_name) if _vehicle.config else preset_id,
+		"tire_compound": _vehicle.get_tire_compound_name() if _vehicle.has_method("get_tire_compound_name") else "Street",
+		"speed_steer_en": _vehicle.speed_steer_enabled,
 		"max_speed_kmh": 0.0,
 		"peak_lat_g": 0.0,
 		"peak_long_g": 0.0,
@@ -97,6 +99,14 @@ func start_recording() -> void:
 		"peak_yaw_rate": 0.0,
 		"peak_yaw_acc": 0.0,
 		"peak_caster_deg": 0.0,
+		"max_steer_deg": 0.0,
+		"corner_n": 0,
+		"corner_us_sum": 0.0,
+		"corner_glat_sum": 0.0,
+		"us_gt5_rows": 0,
+		"os_lt5_rows": 0,
+		"asphalt_rows": 0,
+		"offroad_rows": 0,
 		"max_brake_temp_c": 0.0,
 		"max_tire_temp_c": 0.0,
 		"max_tire_psi": 0.0,
@@ -134,8 +144,22 @@ func _write_summary() -> void:
 	var sf := FileAccess.open("%s/summary.txt" % current_session_dir, FileAccess.WRITE)
 	if sf == null:
 		return
-	sf.store_line("Session: %s" % _stats.get("car", ""))
-	sf.store_line("Duration: %.2fs | Rows: %d (60Hz) | Screenshots: %d" % [_elapsed, sample_count, frame_count])
+	sf.store_line("Session: %s | Tire: %s | SpeedSteer: %s" % [
+		_stats.get("car", ""),
+		str(_stats.get("tire_compound", "Street")),
+		"ON" if bool(_stats.get("speed_steer_en", true)) else "OFF"
+	])
+	sf.store_line("Duration: %.2fs | Rows: %d (60Hz) | Screenshots: %d | Asphalt=%d Offroad=%d" % [
+		_elapsed, sample_count, frame_count, int(_stats.get("asphalt_rows", 0)), int(_stats.get("offroad_rows", 0))
+	])
+	var cn := maxi(int(_stats.get("corner_n", 0)), 1)
+	sf.store_line("Cornering Balance: AvgUS=%+.2fd | AvgLatG=%.2fG | MaxSteer=%.1fd | US>5d=%d | OS<-5d=%d" % [
+		float(_stats.get("corner_us_sum", 0.0)) / float(cn),
+		float(_stats.get("corner_glat_sum", 0.0)) / float(cn),
+		float(_stats.get("max_steer_deg", 0.0)),
+		int(_stats.get("us_gt5_rows", 0)),
+		int(_stats.get("os_lt5_rows", 0)),
+	])
 	sf.store_line("Max Speed: %.1f km/h | Peak LatG: %.2f | Peak LongG: %.2f | Peak BodySlip: %.1f deg" % [
 		float(_stats["max_speed_kmh"]), float(_stats["peak_lat_g"]),
 		float(_stats["peak_long_g"]), float(_stats["peak_body_slip_deg"])
@@ -276,9 +300,13 @@ func _physics_process(dt: float) -> void:
 	var pitch_deg := rad_to_deg(asin(clampf((-_vehicle.global_transform.basis.z).y, -1.0, 1.0)))
 	var roll_deg := rad_to_deg(asin(clampf(_vehicle.global_transform.basis.x.y, -1.0, 1.0)))
 	var steer_deg := rad_to_deg(_vehicle.wheels[0].steer_angle) if _vehicle.wheels.size() > 0 else 0.0
+	var steer_fr_deg := rad_to_deg(_vehicle.wheels[1].steer_angle) if _vehicle.wheels.size() > 1 else steer_deg
+	var steer_avg_deg := (steer_deg + steer_fr_deg) * 0.5
+	var eff_max_steer_deg := float(tel.get("eff_max_steer_deg", 34.0))
 	var caster_deg := rad_to_deg(_vehicle._caster_steer_rad)
 	var yaw_rate := _vehicle.angular_velocity.y
 	var yaw_acc := (yaw_rate - _prev_yaw_rate) / maxf(sample_dt, 0.004)
+	var yaw_gain := rad_to_deg(absf(yaw_rate)) / maxf(absf(steer_avg_deg), 0.5) if absf(steer_avg_deg) > 1.0 else 0.0
 	_prev_yaw_rate = yaw_rate
 
 	var g_lat := float(tel.get("g_lat", 0.0))
@@ -368,7 +396,7 @@ func _physics_process(dt: float) -> void:
 		_vehicle.drivetrain.clutch_kick_boost if _vehicle.drivetrain != null else 0.0,
 		float(tel.get("boost_bar", 0.0)),
 	]
-	row += "%s,%.3f,%.3f,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f,%.2f,%.2f," % [
+	row += "%s,%.3f,%.3f,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f," % [
 		pad_src,
 		pad_lx,
 		pad_lt,
@@ -376,6 +404,9 @@ func _physics_process(dt: float) -> void:
 		steer_raw,
 		float(tel.get("steer", 0.0)),
 		steer_deg,
+		steer_fr_deg,
+		steer_avg_deg,
+		eff_max_steer_deg,
 		caster_deg,
 		pitch_deg,
 		roll_deg,
@@ -383,13 +414,16 @@ func _physics_process(dt: float) -> void:
 		g_lat,
 		yaw_rate,
 		yaw_acc,
+		yaw_gain,
 		us_deg,
 	]
-	row += "%d,%d,%d,%.3f," % [
+	row += "%d,%d,%d,%.3f,%d,%s," % [
 		1 if bool(tel.get("abs_active", false)) else 0,
 		1 if bool(tel.get("tcs_active", false)) else 0,
 		1 if hb_act else 0,
 		hb_state,
+		1 if _vehicle.speed_steer_enabled else 0,
+		str(tel.get("tire_compound", "Street")),
 	]
 	row += "%.3f,%.3f,%.3f,%.3f," % [float(ws[0]["comp_pct"]), float(ws[1]["comp_pct"]), float(ws[2]["comp_pct"]), float(ws[3]["comp_pct"])]
 	row += "%.3f,%.3f,%.3f,%.3f," % [w0.compression_vel, w1.compression_vel, w2.compression_vel, w3.compression_vel]
@@ -445,6 +479,22 @@ func _physics_process(dt: float) -> void:
 	_stats["peak_yaw_rate"] = maxf(float(_stats["peak_yaw_rate"]), absf(yaw_rate))
 	_stats["peak_yaw_acc"] = maxf(float(_stats["peak_yaw_acc"]), absf(yaw_acc))
 	_stats["peak_caster_deg"] = maxf(float(_stats["peak_caster_deg"]), absf(caster_deg))
+	_stats["max_steer_deg"] = maxf(float(_stats["max_steer_deg"]), absf(steer_avg_deg))
+	_stats["tire_compound"] = str(tel.get("tire_compound", "Street"))
+	_stats["speed_steer_en"] = _vehicle.speed_steer_enabled
+	var cur_surf := str(tel.get("surface", "dry_asphalt"))
+	if cur_surf == "dry_asphalt":
+		_stats["asphalt_rows"] = int(_stats["asphalt_rows"]) + 1
+	else:
+		_stats["offroad_rows"] = int(_stats["offroad_rows"]) + 1
+	if speed_kmh > 30.0 and absf(steer_avg_deg) > 3.0 and absf(g_lat) < 2.5:
+		_stats["corner_n"] = int(_stats["corner_n"]) + 1
+		_stats["corner_us_sum"] = float(_stats["corner_us_sum"]) + us_deg
+		_stats["corner_glat_sum"] = float(_stats["corner_glat_sum"]) + absf(g_lat)
+		if us_deg > 5.0:
+			_stats["us_gt5_rows"] = int(_stats["us_gt5_rows"]) + 1
+		elif us_deg < -5.0:
+			_stats["os_lt5_rows"] = int(_stats["os_lt5_rows"]) + 1
 	_stats["max_oil_c"] = maxf(float(_stats["max_oil_c"]), float(tel.get("oil_temp_c", 82.0)))
 	_stats["max_clutch_c"] = maxf(float(_stats["max_clutch_c"]), float(tel.get("clutch_temp_c", 55.0)))
 	_stats["max_ic_c"] = maxf(float(_stats["max_ic_c"]), float(tel.get("ic_temp_c", 35.0)))
