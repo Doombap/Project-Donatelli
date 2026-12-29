@@ -1,610 +1,366 @@
 {
-    "count":  55,
+    "version":  1,
+    "count":  60,
     "cars":  [
                  {
+                     "id":  "aprilia_rsv4_rf_2017",
+                     "name":  null,
+                     "class":  "Motorcycle",
+                     "file":  "cars/aprilia_rsv4_rf_2017.json"
+                 },
+                 {
                      "id":  "audi_r8_v10_perf_2023",
-                     "file":  "cars/audi_r8_v10_perf_2023.json",
-                     "make":  "Audi",
-                     "model":  "R8 V10 Performance quattro",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Supercar",
-                     "hp":  602.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "5.2L NA V10 (FSI)"
+                     "file":  "cars/audi_r8_v10_perf_2023.json"
                  },
                  {
                      "id":  "bmw_m3_e46_2004",
-                     "file":  "cars/bmw_m3_e46_2004.json",
-                     "make":  "BMW",
-                     "model":  "M3 (E46)",
-                     "year":  2004,
+                     "name":  null,
                      "class":  "Sports",
-                     "hp":  333.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "3.2L NA Straight-6 (S54B32)"
+                     "file":  "cars/bmw_m3_e46_2004.json"
                  },
                  {
                      "id":  "bmw_m4_comp_g82_2023",
-                     "file":  "cars/bmw_m4_comp_g82_2023.json",
-                     "make":  "BMW",
-                     "model":  "M4 Competition xDrive (G82)",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Sports",
-                     "hp":  503.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "3.0L Twin-Turbo Straight-6 (S58)"
+                     "file":  "cars/bmw_m4_comp_g82_2023.json"
                  },
                  {
                      "id":  "bmw_x5m_comp_2023",
-                     "file":  "cars/bmw_x5m_comp_2023.json",
-                     "make":  "BMW",
-                     "model":  "X5 M Competition (F95)",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "SUV",
-                     "hp":  617.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "4.4L Twin-Turbo V8 (S63)"
+                     "file":  "cars/bmw_x5m_comp_2023.json"
                  },
                  {
                      "id":  "chevrolet_camaro_zl1_2023",
-                     "file":  "cars/chevrolet_camaro_zl1_2023.json",
-                     "make":  "Chevrolet",
-                     "model":  "Camaro ZL1",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Muscle",
-                     "hp":  650.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "6.2L Supercharged V8 (LT4)"
+                     "file":  "cars/chevrolet_camaro_zl1_2023.json"
                  },
                  {
                      "id":  "chevrolet_corvette_c8_2023",
-                     "file":  "cars/chevrolet_corvette_c8_2023.json",
-                     "make":  "Chevrolet",
-                     "model":  "Corvette Stingray Z51 (C8)",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Muscle",
-                     "hp":  495.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "6.2L NA V8 (LT2)"
+                     "file":  "cars/chevrolet_corvette_c8_2023.json"
                  },
                  {
                      "id":  "chevrolet_silverado_zr2_2023",
-                     "file":  "cars/chevrolet_silverado_zr2_2023.json",
-                     "make":  "Chevrolet",
-                     "model":  "Silverado 1500 ZR2",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Truck",
-                     "hp":  420.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "6.2L NA V8 (L87)"
+                     "file":  "cars/chevrolet_silverado_zr2_2023.json"
                  },
                  {
                      "id":  "dodge_challenger_hellcat_2023",
-                     "file":  "cars/dodge_challenger_hellcat_2023.json",
-                     "make":  "Dodge",
-                     "model":  "Challenger SRT Hellcat",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Muscle",
-                     "hp":  717.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "6.2L Supercharged V8 (HEMI)"
+                     "file":  "cars/dodge_challenger_hellcat_2023.json"
                  },
                  {
                      "id":  "dodge_charger_scat_pack_2023",
-                     "file":  "cars/dodge_charger_scat_pack_2023.json",
-                     "make":  "Dodge",
-                     "model":  "Charger R/T Scat Pack 392",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Muscle",
-                     "hp":  485.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "6.4L NA V8 (392 HEMI)"
+                     "file":  "cars/dodge_charger_scat_pack_2023.json"
+                 },
+                 {
+                     "id":  "ferrari_360_challenge_v8_2003",
+                     "name":  null,
+                     "class":  "Supercar",
+                     "file":  "cars/ferrari_360_challenge_v8_2003.json"
                  },
                  {
                      "id":  "ferrari_458_italia_2014",
-                     "file":  "cars/ferrari_458_italia_2014.json",
-                     "make":  "Ferrari",
-                     "model":  "458 Italia",
-                     "year":  2014,
+                     "name":  null,
                      "class":  "Supercar",
-                     "hp":  562.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "4.5L Flat-Plane V8 (F136)"
+                     "file":  "cars/ferrari_458_italia_2014.json"
                  },
                  {
                      "id":  "ferrari_812_superfast_2020",
-                     "file":  "cars/ferrari_812_superfast_2020.json",
-                     "make":  "Ferrari",
-                     "model":  "812 Superfast",
-                     "year":  2020,
+                     "name":  null,
                      "class":  "Supercar",
-                     "hp":  789.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "6.5L NA V12 (F140 GA)"
+                     "file":  "cars/ferrari_812_superfast_2020.json"
                  },
                  {
                      "id":  "ford_f150_raptor_2023",
-                     "file":  "cars/ford_f150_raptor_2023.json",
-                     "make":  "Ford",
-                     "model":  "F-150 Raptor",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Truck",
-                     "hp":  450.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "3.5L High-Output EcoBoost V6"
+                     "file":  "cars/ford_f150_raptor_2023.json"
                  },
                  {
                      "id":  "ford_f250_powerstroke_2023",
-                     "file":  "cars/ford_f250_powerstroke_2023.json",
-                     "make":  "Ford",
-                     "model":  "F-250 Super Duty 6.7 Power Stroke",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Truck",
-                     "hp":  475.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "6.7L Turbo-Diesel V8 (Power Stroke)"
+                     "file":  "cars/ford_f250_powerstroke_2023.json"
                  },
                  {
                      "id":  "ford_focus_rs_mk3_2018",
-                     "file":  "cars/ford_focus_rs_mk3_2018.json",
-                     "make":  "Ford",
-                     "model":  "Focus RS Mk3",
-                     "year":  2018,
+                     "name":  null,
                      "class":  "Hot Hatch",
-                     "hp":  350.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "2.3L EcoBoost Turbo I4"
+                     "file":  "cars/ford_focus_rs_mk3_2018.json"
                  },
                  {
                      "id":  "ford_mustang_gt_s650_2024",
-                     "file":  "cars/ford_mustang_gt_s650_2024.json",
-                     "make":  "Ford",
-                     "model":  "Mustang GT (S650)",
-                     "year":  2024,
+                     "name":  null,
                      "class":  "Muscle",
-                     "hp":  480.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "5.0L NA V8 (Coyote Gen 4)"
+                     "file":  "cars/ford_mustang_gt_s650_2024.json"
                  },
                  {
                      "id":  "ford_mustang_gt350_2020",
-                     "file":  "cars/ford_mustang_gt350_2020.json",
-                     "make":  "Ford",
-                     "model":  "Mustang Shelby GT350",
-                     "year":  2020,
+                     "name":  null,
                      "class":  "Muscle",
-                     "hp":  526.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "5.2L Flat-Plane V8 (Voodoo)"
+                     "file":  "cars/ford_mustang_gt350_2020.json"
                  },
                  {
                      "id":  "freightliner_cascadia_dd15_2023",
-                     "file":  "cars/freightliner_cascadia_dd15_2023.json",
-                     "make":  "Freightliner",
-                     "model":  "Cascadia 126 DD15 (Bobtail)",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Truck",
-                     "hp":  505.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "14.8L Turbo-Diesel I6 (Detroit DD15)"
+                     "file":  "cars/freightliner_cascadia_dd15_2023.json"
                  },
                  {
                      "id":  "honda_civic_15t_2023",
-                     "file":  "cars/honda_civic_15t_2023.json",
-                     "make":  "Honda",
-                     "model":  "Civic Touring 1.5T",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Economy",
-                     "hp":  180.0,
-                     "drivetrain":  "FWD",
-                     "configuration":  "1.5L Turbo I4"
+                     "file":  "cars/honda_civic_15t_2023.json"
                  },
                  {
                      "id":  "honda_civic_eg6_sir2_1992",
-                     "file":  "cars/honda_civic_eg6_sir2_1992.json",
-                     "make":  "Honda",
-                     "model":  "Civic SiR-II (EG6)",
-                     "year":  1992,
+                     "name":  null,
                      "class":  "Hot Hatch",
-                     "hp":  168.0,
-                     "drivetrain":  "FWD",
-                     "configuration":  "1.6L DOHC VTEC NA I4 (B16A)"
+                     "file":  "cars/honda_civic_eg6_sir2_1992.json"
                  },
                  {
                      "id":  "honda_civic_type_r_fl5_2023",
-                     "file":  "cars/honda_civic_type_r_fl5_2023.json",
-                     "make":  "Honda",
-                     "model":  "Civic Type R (FL5)",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Hot Hatch",
-                     "hp":  315.0,
-                     "drivetrain":  "FWD",
-                     "configuration":  "2.0L VTEC Turbo I4 (K20C1)"
+                     "file":  "cars/honda_civic_type_r_fl5_2023.json"
                  },
                  {
                      "id":  "honda_fit_15_2020",
-                     "file":  "cars/honda_fit_15_2020.json",
-                     "make":  "Honda",
-                     "model":  "Fit Sport 1.5",
-                     "year":  2020,
+                     "name":  null,
                      "class":  "Economy",
-                     "hp":  130.0,
-                     "drivetrain":  "FWD",
-                     "configuration":  "1.5L NA I4 (L15B1)"
+                     "file":  "cars/honda_fit_15_2020.json"
                  },
                  {
                      "id":  "hyundai_elantra_20_2023",
-                     "file":  "cars/hyundai_elantra_20_2023.json",
-                     "make":  "Hyundai",
-                     "model":  "Elantra SEL 2.0",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Economy",
-                     "hp":  147.0,
-                     "drivetrain":  "FWD",
-                     "configuration":  "2.0L NA I4 (Smartstream)"
+                     "file":  "cars/hyundai_elantra_20_2023.json"
                  },
                  {
                      "id":  "hyundai_i30n_2022",
-                     "file":  "cars/hyundai_i30n_2022.json",
-                     "make":  "Hyundai",
-                     "model":  "i30 N Performance",
-                     "year":  2022,
+                     "name":  null,
                      "class":  "Hot Hatch",
-                     "hp":  276.0,
-                     "drivetrain":  "FWD",
-                     "configuration":  "2.0L T-GDi Turbo I4"
+                     "file":  "cars/hyundai_i30n_2022.json"
                  },
                  {
                      "id":  "jeep_grand_cherokee_trackhawk_2021",
-                     "file":  "cars/jeep_grand_cherokee_trackhawk_2021.json",
-                     "make":  "Jeep",
-                     "model":  "Grand Cherokee Trackhawk",
-                     "year":  2021,
+                     "name":  null,
                      "class":  "SUV",
-                     "hp":  707.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "6.2L Supercharged V8 (HEMI)"
+                     "file":  "cars/jeep_grand_cherokee_trackhawk_2021.json"
+                 },
+                 {
+                     "id":  "lamborghini_aventador_svj_2019",
+                     "name":  null,
+                     "class":  "Supercar",
+                     "file":  "cars/lamborghini_aventador_svj_2019.json"
                  },
                  {
                      "id":  "lamborghini_huracan_sto_2022",
-                     "file":  "cars/lamborghini_huracan_sto_2022.json",
-                     "make":  "Lamborghini",
-                     "model":  "Huracan STO",
-                     "year":  2022,
+                     "name":  null,
                      "class":  "Supercar",
-                     "hp":  631.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "5.2L NA V10"
+                     "file":  "cars/lamborghini_huracan_sto_2022.json"
                  },
                  {
                      "id":  "lamborghini_urus_2023",
-                     "file":  "cars/lamborghini_urus_2023.json",
-                     "make":  "Lamborghini",
-                     "model":  "Urus S",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "SUV",
-                     "hp":  657.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "4.0L Twin-Turbo V8"
+                     "file":  "cars/lamborghini_urus_2023.json"
                  },
                  {
                      "id":  "land_rover_defender_110_p400_2023",
-                     "file":  "cars/land_rover_defender_110_p400_2023.json",
-                     "make":  "Land Rover",
-                     "model":  "Defender 110 P400",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "SUV",
-                     "hp":  395.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "3.0L Turbo+eSC Inline-6 (Ingenium)"
+                     "file":  "cars/land_rover_defender_110_p400_2023.json"
                  },
                  {
                      "id":  "lexus_lfa_2012",
-                     "file":  "cars/lexus_lfa_2012.json",
-                     "make":  "Lexus",
-                     "model":  "LFA",
-                     "year":  2012,
+                     "name":  null,
                      "class":  "Supercar",
-                     "hp":  552.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "4.8L NA V10 (1LR-GUE)"
+                     "file":  "cars/lexus_lfa_2012.json"
                  },
                  {
                      "id":  "lotus_emira_v6_2024",
-                     "file":  "cars/lotus_emira_v6_2024.json",
-                     "make":  "Lotus",
-                     "model":  "Emira V6 First Edition",
-                     "year":  2024,
+                     "name":  null,
                      "class":  "Sports",
-                     "hp":  400.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "3.5L Supercharged V6 (2GR-FE)"
+                     "file":  "cars/lotus_emira_v6_2024.json"
                  },
                  {
                      "id":  "mazda_mx5_nd2_2023",
-                     "file":  "cars/mazda_mx5_nd2_2023.json",
-                     "make":  "Mazda",
-                     "model":  "MX-5 Miata Club (ND2)",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Sports",
-                     "hp":  181.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "2.0L NA I4 (Skyactiv-G)"
+                     "file":  "cars/mazda_mx5_nd2_2023.json"
                  },
                  {
                      "id":  "mazda_rx7_fd3s_1995",
-                     "file":  "cars/mazda_rx7_fd3s_1995.json",
-                     "make":  "Mazda",
-                     "model":  "RX-7 Type R (FD3S)",
-                     "year":  1995,
+                     "name":  null,
                      "class":  "Sports",
-                     "hp":  255.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "1.3L Twin-Turbo Twin-Rotor (13B-REW)"
+                     "file":  "cars/mazda_rx7_fd3s_1995.json"
                  },
                  {
                      "id":  "mazda3_25_2023",
-                     "file":  "cars/mazda3_25_2023.json",
-                     "make":  "Mazda",
-                     "model":  "Mazda3 2.5 S",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Economy",
-                     "hp":  191.0,
-                     "drivetrain":  "FWD",
-                     "configuration":  "2.5L NA I4 (Skyactiv-G)"
+                     "file":  "cars/mazda3_25_2023.json"
                  },
                  {
                      "id":  "mclaren_720s_2022",
-                     "file":  "cars/mclaren_720s_2022.json",
-                     "make":  "McLaren",
-                     "model":  "720S Coupe",
-                     "year":  2022,
+                     "name":  null,
                      "class":  "Supercar",
-                     "hp":  710.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "4.0L Twin-Turbo Flat-Plane V8 (M840T)"
+                     "file":  "cars/mclaren_720s_2022.json"
+                 },
+                 {
+                     "id":  "nissan_350z_vq35hr_2007",
+                     "name":  null,
+                     "class":  "Sports",
+                     "file":  "cars/nissan_350z_vq35hr_2007.json"
                  },
                  {
                      "id":  "nissan_370z_2020",
-                     "file":  "cars/nissan_370z_2020.json",
-                     "make":  "Nissan",
-                     "model":  "370Z Sport",
-                     "year":  2020,
+                     "name":  null,
                      "class":  "Sports",
-                     "hp":  332.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "3.7L NA V6 (VQ37VHR)"
+                     "file":  "cars/nissan_370z_2020.json"
                  },
                  {
                      "id":  "nissan_gtr_r35_2024",
-                     "file":  "cars/nissan_gtr_r35_2024.json",
-                     "make":  "Nissan",
-                     "model":  "GT-R Premium (R35)",
-                     "year":  2024,
+                     "name":  null,
                      "class":  "Supercar",
-                     "hp":  565.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "3.8L Twin-Turbo V6 (VR38DETT)"
+                     "file":  "cars/nissan_gtr_r35_2024.json"
                  },
                  {
                      "id":  "nissan_z_rz34_2024",
-                     "file":  "cars/nissan_z_rz34_2024.json",
-                     "make":  "Nissan",
-                     "model":  "Z Performance (RZ34)",
-                     "year":  2024,
+                     "name":  null,
                      "class":  "Sports",
-                     "hp":  400.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "3.0L Twin-Turbo V6 (VR30DDTT)"
+                     "file":  "cars/nissan_z_rz34_2024.json"
                  },
                  {
                      "id":  "porsche_718_cayman_gt4_2023",
-                     "file":  "cars/porsche_718_cayman_gt4_2023.json",
-                     "make":  "Porsche",
-                     "model":  "718 Cayman GT4",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Sports",
-                     "hp":  414.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "4.0L NA Flat-6"
+                     "file":  "cars/porsche_718_cayman_gt4_2023.json"
                  },
                  {
                      "id":  "porsche_911_gt3_992_2023",
-                     "file":  "cars/porsche_911_gt3_992_2023.json",
-                     "make":  "Porsche",
-                     "model":  "911 GT3 (992)",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Sports",
-                     "hp":  502.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "4.0L NA Flat-6"
+                     "file":  "cars/porsche_911_gt3_992_2023.json"
                  },
                  {
                      "id":  "porsche_911_turbo_s_992_2023",
-                     "file":  "cars/porsche_911_turbo_s_992_2023.json",
-                     "make":  "Porsche",
-                     "model":  "911 Turbo S (992)",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Supercar",
-                     "hp":  640.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "3.7L Twin-Turbo Flat-6"
+                     "file":  "cars/porsche_911_turbo_s_992_2023.json"
                  },
                  {
                      "id":  "porsche_cayenne_turbo_gt_2023",
-                     "file":  "cars/porsche_cayenne_turbo_gt_2023.json",
-                     "make":  "Porsche",
-                     "model":  "Cayenne Turbo GT",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "SUV",
-                     "hp":  631.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "4.0L Twin-Turbo V8"
+                     "file":  "cars/porsche_cayenne_turbo_gt_2023.json"
                  },
                  {
                      "id":  "ram_1500_trx_2023",
-                     "file":  "cars/ram_1500_trx_2023.json",
-                     "make":  "Ram",
-                     "model":  "1500 TRX",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Truck",
-                     "hp":  702.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "6.2L Supercharged V8 (HEMI)"
+                     "file":  "cars/ram_1500_trx_2023.json"
                  },
                  {
                      "id":  "renault_megane_rs_trophy_2022",
-                     "file":  "cars/renault_megane_rs_trophy_2022.json",
-                     "make":  "Renault",
-                     "model":  "Megane R.S. Trophy",
-                     "year":  2022,
+                     "name":  null,
                      "class":  "Hot Hatch",
-                     "hp":  296.0,
-                     "drivetrain":  "FWD",
-                     "configuration":  "1.8L Turbo I4 (M5Pt)"
+                     "file":  "cars/renault_megane_rs_trophy_2022.json"
                  },
                  {
                      "id":  "subaru_forester_xt_2018",
-                     "file":  "cars/subaru_forester_xt_2018.json",
-                     "make":  "Subaru",
-                     "model":  "Forester 2.0XT Touring",
-                     "year":  2018,
+                     "name":  null,
                      "class":  "SUV",
-                     "hp":  250.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "2.0L Turbo Boxer-4 (FA20F)"
+                     "file":  "cars/subaru_forester_xt_2018.json"
                  },
                  {
                      "id":  "subaru_impreza_22b_sti_1998",
-                     "file":  "cars/subaru_impreza_22b_sti_1998.json",
-                     "make":  "Subaru",
-                     "model":  "Impreza 22B-STi Version (GC8)",
-                     "year":  1998,
+                     "name":  null,
                      "class":  "Sports",
-                     "hp":  276.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "2.2L Turbo Boxer-4 (EJ22G)"
+                     "file":  "cars/subaru_impreza_22b_sti_1998.json"
                  },
                  {
                      "id":  "suzuki_swift_sport_2022",
-                     "file":  "cars/suzuki_swift_sport_2022.json",
-                     "make":  "Suzuki",
-                     "model":  "Swift Sport 1.4T (ZC33S)",
-                     "year":  2022,
+                     "name":  null,
                      "class":  "Economy",
-                     "hp":  138.0,
-                     "drivetrain":  "FWD",
-                     "configuration":  "1.4L Boosterjet Turbo I4"
+                     "file":  "cars/suzuki_swift_sport_2022.json"
                  },
                  {
                      "id":  "toyota_corolla_20_2023",
-                     "file":  "cars/toyota_corolla_20_2023.json",
-                     "make":  "Toyota",
-                     "model":  "Corolla SE 2.0",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Economy",
-                     "hp":  169.0,
-                     "drivetrain":  "FWD",
-                     "configuration":  "2.0L NA I4 (M20A-FKS)"
+                     "file":  "cars/toyota_corolla_20_2023.json"
                  },
                  {
                      "id":  "toyota_gr_corolla_2023",
-                     "file":  "cars/toyota_gr_corolla_2023.json",
-                     "make":  "Toyota",
-                     "model":  "GR Corolla Core",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Hot Hatch",
-                     "hp":  300.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "1.6L Turbo I3 (G16E-GTS)"
+                     "file":  "cars/toyota_gr_corolla_2023.json"
                  },
                  {
                      "id":  "toyota_gr_supra_mk5_2023",
-                     "file":  "cars/toyota_gr_supra_mk5_2023.json",
-                     "make":  "Toyota",
-                     "model":  "GR Supra 3.0 (MK5 / A90)",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Sports",
-                     "hp":  382.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "3.0L Twin-Scroll Turbo I6 (B58)"
+                     "file":  "cars/toyota_gr_supra_mk5_2023.json"
                  },
                  {
                      "id":  "toyota_gr_yaris_2023",
-                     "file":  "cars/toyota_gr_yaris_2023.json",
-                     "make":  "Toyota",
-                     "model":  "GR Yaris Circuit Pack",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Hot Hatch",
-                     "hp":  268.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "1.6L Turbo I3 (G16E-GTS)"
+                     "file":  "cars/toyota_gr_yaris_2023.json"
                  },
                  {
                      "id":  "toyota_gr86_2023",
-                     "file":  "cars/toyota_gr86_2023.json",
-                     "make":  "Toyota",
-                     "model":  "GR86 Premium",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Sports",
-                     "hp":  228.0,
-                     "drivetrain":  "RWD",
-                     "configuration":  "2.4L NA Boxer-4 (FA24)"
+                     "file":  "cars/toyota_gr86_2023.json"
                  },
                  {
                      "id":  "toyota_tacoma_trd_pro_2023",
-                     "file":  "cars/toyota_tacoma_trd_pro_2023.json",
-                     "make":  "Toyota",
-                     "model":  "Tacoma TRD Pro",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Truck",
-                     "hp":  278.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "3.5L NA V6 (2GR-FKS)"
+                     "file":  "cars/toyota_tacoma_trd_pro_2023.json"
                  },
                  {
                      "id":  "toyota_yaris_15_2022",
-                     "file":  "cars/toyota_yaris_15_2022.json",
-                     "make":  "Toyota",
-                     "model":  "Yaris 1.5 Dynamic Force",
-                     "year":  2022,
+                     "name":  null,
                      "class":  "Economy",
-                     "hp":  125.0,
-                     "drivetrain":  "FWD",
-                     "configuration":  "1.5L NA I3 (M15A-FKS)"
+                     "file":  "cars/toyota_yaris_15_2022.json"
                  },
                  {
                      "id":  "vw_golf_14tsi_2021",
-                     "file":  "cars/vw_golf_14tsi_2021.json",
-                     "make":  "Volkswagen",
-                     "model":  "Golf 1.4 TSI Mk8",
-                     "year":  2021,
+                     "name":  null,
                      "class":  "Economy",
-                     "hp":  150.0,
-                     "drivetrain":  "FWD",
-                     "configuration":  "1.4L Turbo I4 (EA211)"
+                     "file":  "cars/vw_golf_14tsi_2021.json"
                  },
                  {
                      "id":  "vw_golf_gti_mk8_2023",
-                     "file":  "cars/vw_golf_gti_mk8_2023.json",
-                     "make":  "Volkswagen",
-                     "model":  "Golf GTI Mk8",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Hot Hatch",
-                     "hp":  241.0,
-                     "drivetrain":  "FWD",
-                     "configuration":  "2.0L TSI Turbo I4 (EA888 Evo4)"
+                     "file":  "cars/vw_golf_gti_mk8_2023.json"
                  },
                  {
                      "id":  "vw_golf_r_mk8_2023",
-                     "file":  "cars/vw_golf_r_mk8_2023.json",
-                     "make":  "Volkswagen",
-                     "model":  "Golf R Mk8",
-                     "year":  2023,
+                     "name":  null,
                      "class":  "Hot Hatch",
-                     "hp":  315.0,
-                     "drivetrain":  "AWD",
-                     "configuration":  "2.0L TSI Turbo I4 (EA888 Evo4)"
+                     "file":  "cars/vw_golf_r_mk8_2023.json"
+                 },
+                 {
+                     "id":  "yamaha_yzf_r1_2009",
+                     "name":  null,
+                     "class":  "Motorcycle",
+                     "file":  "cars/yamaha_yzf_r1_2009.json"
                  }
              ]
 }

@@ -1,0 +1,125 @@
+{
+  "id": "ferrari_360_challenge_v8_2003",
+  "make": "Ferrari",
+  "model": "360 Challenge (3.6L Flat-Plane V8)",
+  "year": 2003,
+  "class": "Supercar",
+  "curb_mass_kg": 1170.0,
+  "weight_distribution_front": 0.43,
+  "wheelbase_m": 2.60,
+  "track_front_m": 1.669,
+  "track_rear_m": 1.617,
+  "cg_height_m": 0.41,
+  "top_speed_kmh": 295.0,
+  "powertrain": {
+    "configuration": "3.6L Flat-Plane V8 (F131)",
+    "displacement_l": 3.586,
+    "peak_power_hp": 410.0,
+    "peak_power_rpm": 8500.0,
+    "peak_torque_nm": 373.0,
+    "peak_torque_rpm": 4750.0,
+    "redline_rpm": 8500.0,
+    "idle_rpm": 1050.0,
+    "drivetrain": "RWD",
+    "transmission_type": "6-Speed F1 Automated Manual",
+    "gear_ratios": [3.29, 2.16, 1.61, 1.27, 1.03, 0.85],
+    "final_drive": 4.44,
+    "torque_curve": [
+      { "rpm": 1050.0, "torque_nm": 195.0 },
+      { "rpm": 3000.0, "torque_nm": 310.0 },
+      { "rpm": 4750.0, "torque_nm": 373.0 },
+      { "rpm": 6800.0, "torque_nm": 362.0 },
+      { "rpm": 8500.0, "torque_nm": 344.0 }
+    ]
+  },
+  "tires": {
+    "front": "235/40R18",
+    "rear": "285/35R18",
+    "rolling_radius_m": 0.319,
+    "peak_grip_g": 1.15
+  },
+  "aero": {
+    "drag_coeff": 0.34,
+    "frontal_area_m2": 1.98,
+    "downforce_coeff": 0.32
+  },
+  "brakes": {
+    "front_rotor_mm": 355.0,
+    "rear_rotor_mm": 330.0,
+    "max_decel_g": 1.22,
+    "brake_bias_front": 0.56
+  },
+  "suspension": {
+    "front_type": "Double Wishbone",
+    "rear_type": "Double Wishbone",
+    "front_spring_n_mm": 95.0,
+    "rear_spring_n_mm": 120.0,
+    "front_damper_ratio": 0.45,
+    "rear_damper_ratio": 0.48,
+    "ride_height_mm": 95.0,
+    "travel_mm": 100.0
+  },
+  "engine": {
+    "name": "Ferrari 360 Challenge (2003)",
+    "blurb": "Supercar | 3.6L Flat-Plane V8, straight pipes + X-pipe | 410 hp | 1170 kg | RWD",
+    "kind": "four_stroke",
+    "diesel": false,
+    "reduction_start": true,
+    "start_open": 1.0,
+    "start_flare": 0.9,
+    "cyl": [
+      { "fire_deg": 0.0, "bank": 0, "header_len": 0.56, "header": -1 },
+      { "fire_deg": 90.0, "bank": 1, "header_len": 0.56, "header": -1 },
+      { "fire_deg": 180.0, "bank": 0, "header_len": 0.56, "header": -1 },
+      { "fire_deg": 270.0, "bank": 1, "header_len": 0.56, "header": -1 },
+      { "fire_deg": 360.0, "bank": 0, "header_len": 0.56, "header": -1 },
+      { "fire_deg": 450.0, "bank": 1, "header_len": 0.56, "header": -1 },
+      { "fire_deg": 540.0, "bank": 0, "header_len": 0.56, "header": -1 },
+      { "fire_deg": 630.0, "bank": 1, "header_len": 0.56, "header": -1 }
+    ],
+    "litres": 3.586,
+    "bore_stroke": 1.076,
+    "compression": 11.0,
+    "idle": 1050.0,
+    "redline": 8500.0,
+    "inertia": 0.12,
+    "breath": 1.25,
+    "evo": 120.0,
+    "evc": 382.0,
+    "ivo": 338.0,
+    "ivc": 602.0,
+    "exhaust": [
+      { "len": 0.84, "dia": 0.060, "loss_hz": 13000.0, "gain": 0.99 },
+      { "len": 0.46, "dia": 0.060, "loss_hz": 13000.0, "gain": 0.99 }
+    ],
+    "cross_after": 0,
+    "cross_mix": 0.48,
+    "steep": 1.28,
+    "crackle": 0.65,
+    "runner_len": 0.22,
+    "in_level": 0.38,
+    "mass": 1170.0,
+    "vmax": 295.0,
+    "gears": 6,
+    "spread": 4.0,
+    "shift_time": 0.15,
+    "grip": 1.10,
+    "pedal_time": 0.13
+  },
+  "data_sources": [
+    "Ferrari S.p.A. 360 Challenge Technical Specifications",
+    "Meenic/firing-order v1.5.0 (MIT License) Challenge V8 acoustic waveguide parameters"
+  ],
+  "estimated_fields": [
+    "cg_height_m",
+    "aero.frontal_area_m2",
+    "aero.downforce_coeff",
+    "tires.peak_grip_g",
+    "brakes.max_decel_g",
+    "brakes.brake_bias_front",
+    "suspension.front_spring_n_mm",
+    "suspension.rear_spring_n_mm",
+    "powertrain.torque_curve (interpolated)",
+    "engine.* (acoustic waveguide parameters)"
+  ]
+}

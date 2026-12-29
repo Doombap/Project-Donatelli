@@ -1,0 +1,125 @@
+{
+  "id": "nissan_350z_vq35hr_2007",
+  "make": "Nissan",
+  "model": "350Z (Z33 VQ35HR)",
+  "year": 2007,
+  "class": "Sports",
+  "curb_mass_kg": 1520.0,
+  "weight_distribution_front": 0.53,
+  "wheelbase_m": 2.65,
+  "track_front_m": 1.535,
+  "track_rear_m": 1.545,
+  "cg_height_m": 0.48,
+  "top_speed_kmh": 250.0,
+  "powertrain": {
+    "configuration": "3.5L NA V6 (VQ35HR)",
+    "displacement_l": 3.498,
+    "peak_power_hp": 306.0,
+    "peak_power_rpm": 6800.0,
+    "peak_torque_nm": 363.0,
+    "peak_torque_rpm": 4800.0,
+    "redline_rpm": 7500.0,
+    "idle_rpm": 750.0,
+    "drivetrain": "RWD",
+    "transmission_type": "6-Speed Manual (CD009)",
+    "gear_ratios": [3.794, 2.324, 1.624, 1.271, 1.000, 0.794],
+    "final_drive": 3.538,
+    "torque_curve": [
+      { "rpm": 750.0, "torque_nm": 190.0 },
+      { "rpm": 2800.0, "torque_nm": 310.0 },
+      { "rpm": 4800.0, "torque_nm": 363.0 },
+      { "rpm": 6800.0, "torque_nm": 321.0 },
+      { "rpm": 7500.0, "torque_nm": 285.0 }
+    ]
+  },
+  "tires": {
+    "front": "225/45R18",
+    "rear": "245/45R18",
+    "rolling_radius_m": 0.330,
+    "peak_grip_g": 0.95
+  },
+  "aero": {
+    "drag_coeff": 0.30,
+    "frontal_area_m2": 2.13,
+    "downforce_coeff": 0.08
+  },
+  "brakes": {
+    "front_rotor_mm": 324.0,
+    "rear_rotor_mm": 322.0,
+    "max_decel_g": 1.03,
+    "brake_bias_front": 0.63
+  },
+  "suspension": {
+    "front_type": "Multi-Link",
+    "rear_type": "Multi-Link",
+    "front_spring_n_mm": 56.0,
+    "rear_spring_n_mm": 60.0,
+    "front_damper_ratio": 0.40,
+    "rear_damper_ratio": 0.42,
+    "ride_height_mm": 120.0,
+    "travel_mm": 135.0
+  },
+  "engine": {
+    "name": "Nissan 350Z (2007)",
+    "blurb": "Sports | 3.5L VQ35HR V6, dual exhaust, pops on lift-off | 306 hp | 1520 kg | RWD",
+    "kind": "four_stroke",
+    "diesel": false,
+    "reduction_start": true,
+    "start_open": 1.0,
+    "start_flare": 0.9,
+    "case_level": 0.25,
+    "cyl": [
+      { "fire_deg": 0.0, "bank": 0, "header_len": 0.55, "header": -1 },
+      { "fire_deg": 120.0, "bank": 1, "header_len": 0.55, "header": -1 },
+      { "fire_deg": 240.0, "bank": 0, "header_len": 0.55, "header": -1 },
+      { "fire_deg": 360.0, "bank": 1, "header_len": 0.55, "header": -1 },
+      { "fire_deg": 480.0, "bank": 0, "header_len": 0.55, "header": -1 },
+      { "fire_deg": 600.0, "bank": 1, "header_len": 0.55, "header": -1 }
+    ],
+    "litres": 3.498,
+    "bore_stroke": 1.173,
+    "compression": 10.6,
+    "idle": 750.0,
+    "redline": 7500.0,
+    "inertia": 0.38,
+    "breath": 1.15,
+    "evo": 122.0,
+    "evc": 380.0,
+    "ivo": 342.0,
+    "ivc": 598.0,
+    "header_dia": 0.044,
+    "exhaust": [
+      { "len": 1.10, "dia": 0.064, "loss_hz": 12000.0, "gain": 0.98 },
+      { "len": 1.12, "dia": 0.076, "loss_hz": 11000.0, "gain": 0.98 },
+      { "len": 0.23, "dia": 0.110, "loss_hz": 9500.0, "gain": 0.97 }
+    ],
+    "cross_after": 0,
+    "cross_mix": 0.47,
+    "steep": 1.24,
+    "deep": 0.75,
+    "crackle": 1.0,
+    "runner_len": 0.26,
+    "in_level": 0.38,
+    "mass": 1520.0,
+    "vmax": 250.0,
+    "gears": 6,
+    "shift_time": 0.20,
+    "grip": 0.80
+  },
+  "data_sources": [
+    "Nissan USA 2007 350Z (Z33) Technical Specifications",
+    "Meenic/firing-order v1.5.0 (MIT License) Nissan 350Z acoustic waveguide parameters"
+  ],
+  "estimated_fields": [
+    "cg_height_m",
+    "aero.frontal_area_m2",
+    "aero.downforce_coeff",
+    "tires.peak_grip_g",
+    "brakes.max_decel_g",
+    "brakes.brake_bias_front",
+    "suspension.front_spring_n_mm",
+    "suspension.rear_spring_n_mm",
+    "powertrain.torque_curve (interpolated)",
+    "engine.* (acoustic waveguide parameters)"
+  ]
+}
