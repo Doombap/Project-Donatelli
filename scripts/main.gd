@@ -73,6 +73,12 @@ func _ready() -> void:
 	NetworkManager.peer_left_game.connect(_on_remote_peer_left)
 	NetworkManager.vehicle_state_received.connect(_on_remote_vehicle_state)
 
+	# Auto-enter vehicle selected in Main Menu
+	if NetworkManager.pending_auto_enter_car != "" and local_vehicles.has(NetworkManager.pending_auto_enter_car):
+		var chosen_car: String = NetworkManager.pending_auto_enter_car
+		NetworkManager.pending_auto_enter_car = ""
+		call_deferred("_on_menu_car_selected", chosen_car)
+
 
 func _spawn_paddock_vehicle(preset_key: String, spawn_pos: Vector3, yaw_deg: float = 0.0) -> VehicleController:
 	var car := VehicleController.new()
@@ -119,6 +125,7 @@ func _on_menu_car_selected(preset_key: String) -> void:
 	if player.current_vehicle != null:
 		player.exit_current_vehicle()
 	player.enter_vehicle(target)
+	NetworkManager.update_local_car_preset(preset_key)
 
 
 # --- Phase 5 Remote Peer Vehicle Spawning & Sync ---

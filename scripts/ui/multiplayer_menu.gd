@@ -207,6 +207,15 @@ func _ready() -> void:
 	disc_btn.pressed.connect(func(): NetworkManager.disconnect_session())
 	bottom_row.add_child(disc_btn)
 
+	var menu_btn := Button.new()
+	menu_btn.text = "Main Menu"
+	menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_btn.pressed.connect(func():
+		toggle_menu(false)
+		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+	)
+	bottom_row.add_child(menu_btn)
+
 	var resume_btn := Button.new()
 	resume_btn.text = "Resume [ESC]"
 	resume_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL

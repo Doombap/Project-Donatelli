@@ -194,6 +194,15 @@ func _push_tuning_context(vehicle: VehicleController) -> void:
 			"brake_bias": cfg.front_brake_bias,
 			"tire_compound": vehicle.tire_compound,
 		}
+	var steer_sens: float = 1.0
+	var use_custom_curve: bool = false
+	var curve_ys: Array[float] = [1.0, 0.90, 0.72, 0.54, 0.40]
+	if vehicle.input_mgr != null:
+		steer_sens = vehicle.input_mgr.steer_sensitivity
+		use_custom_curve = vehicle.input_mgr.use_custom_speed_curve
+		curve_ys.clear()
+		for pt in vehicle.input_mgr.speed_steer_curve:
+			curve_ys.append(pt.y)
 	_screen_ui.set_tuning_context({
 		"supported": supported,
 		"vehicle_name": cfg.display_name,
@@ -203,6 +212,9 @@ func _push_tuning_context(vehicle: VehicleController) -> void:
 		"tcs_enabled": vehicle.tcs_enabled,
 		"esc_enabled": vehicle.esc_enabled,
 		"speed_steer_enabled": vehicle.speed_steer_enabled,
+		"steer_sensitivity": steer_sens,
+		"use_custom_speed_curve": use_custom_curve,
+		"speed_steer_curve": curve_ys,
 		"dccd_lock": cfg.center_dccd_lock,
 		"max_boost_bar": cfg.turbo_max_boost_bar,
 		"brake_bias": cfg.front_brake_bias,
@@ -223,6 +235,21 @@ func _on_tuning_changed(key: String, value: float) -> void:
 			_active_vehicle.esc_enabled = (value > 0.5)
 		"speed_steer_enabled":
 			_active_vehicle.speed_steer_enabled = (value > 0.5)
+		"steer_sensitivity":
+			if _active_vehicle.input_mgr != null:
+				_active_vehicle.input_mgr.steer_sensitivity = clampf(value, 0.40, 1.60)
+				_active_vehicle.input_mgr.save_config()
+		"curve_reset":
+			if _active_vehicle.input_mgr != null:
+				_active_vehicle.input_mgr.reset_speed_steer_curve()
+				_active_vehicle.input_mgr.save_config()
+				_push_tuning_context(_active_vehicle)
+		"curve_pt_0", "curve_pt_1", "curve_pt_2", "curve_pt_3", "curve_pt_4":
+			if _active_vehicle.input_mgr != null:
+				var idx := int(key.substr(9))
+				_active_vehicle.input_mgr.set_speed_steer_curve_point(idx, value)
+				_active_vehicle.speed_steer_enabled = true
+				_active_vehicle.input_mgr.save_config()
 		"dccd_lock":
 			cfg.center_dccd_lock = clampf(value, 0.0, 1.0)
 		"max_boost_bar":

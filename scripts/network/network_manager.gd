@@ -21,6 +21,7 @@ var steam_available: bool = false
 var current_lobby_id: int = 0
 var local_player_name: String = "Driver"
 var local_car_preset: String = "civic"
+var pending_auto_enter_car: String = ""
 var peers: Dictionary = {} ## peer_id -> {name, car_preset}
 
 var _steam_singleton: Object = null
@@ -106,6 +107,9 @@ func _on_steam_lobby_created(connect_status: int, lobby_id: int) -> void:
 	_steam_singleton.call("setLobbyData", lobby_id, "game", "ProjectDonatelli")
 
 	var peer = ClassDB.instantiate("SteamMultiplayerPeer")
+	if peer == null:
+		status_changed.emit("SteamMultiplayerPeer unavailable.")
+		return
 	peer.call("create_host", 0)
 	multiplayer.multiplayer_peer = peer
 	_register_local_peer()
@@ -123,6 +127,9 @@ func _on_steam_lobby_joined(lobby_id: int, _perms: int, _locked: bool, response:
 		return
 
 	var peer = ClassDB.instantiate("SteamMultiplayerPeer")
+	if peer == null:
+		status_changed.emit("SteamMultiplayerPeer unavailable.")
+		return
 	peer.call("create_client", host_steam_id, 0)
 	multiplayer.multiplayer_peer = peer
 	status_changed.emit("STEAM CLIENT | Joined Lobby %d" % lobby_id)
@@ -164,6 +171,7 @@ func join_enet(address: String = "127.0.0.1", port: int = DEFAULT_PORT) -> Strin
 
 
 func disconnect_session() -> void:
+	var my_id := multiplayer.get_unique_id() if multiplayer.multiplayer_peer != null else 1
 	if steam_available and current_lobby_id != 0:
 		_steam_singleton.call("leaveLobby", current_lobby_id)
 		current_lobby_id = 0
@@ -171,10 +179,18 @@ func disconnect_session() -> void:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	for pid in peers.keys():
-		if pid != 1:
+		if pid != my_id:
 			peer_left_game.emit(pid)
 	peers.clear()
 	status_changed.emit("OFFLINE SOLO | Press [ESC] for Steam / LAN Multiplayer")
+
+
+func update_local_car_preset(preset: String) -> void:
+	local_car_preset = preset
+	if is_online():
+		var my_id := multiplayer.get_unique_id()
+		peers[my_id] = {"name": local_player_name, "car_preset": local_car_preset}
+		_rpc_register_peer.rpc(local_player_name, local_car_preset)
 
 
 func _register_local_peer() -> void:

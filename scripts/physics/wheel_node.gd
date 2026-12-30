@@ -38,6 +38,12 @@ var tire_temp_i: float = 55.0 ## Inner tread surface (C)
 var tire_temp_m: float = 55.0 ## Middle tread surface (C)
 var tire_temp_o: float = 55.0 ## Outer tread surface (C)
 var tire_temp_core: float = 52.0 ## Carcass core temperature (C)
+var tire_opt_temp_min: float = 60.0 ## Compound ideal window start (C)
+var tire_opt_temp_max: float = 85.0 ## Compound ideal window end (C)
+var tire_cold_grip_min: float = 0.88 ## Cold-tire grip floor at 30C
+var tire_hot_grip_min: float = 0.86 ## Overheated grip floor (+35C above opt_max)
+var tire_wear: float = 1.0 ## 1.0 = fresh (100%), 0.0 = worn out (0%)
+var tire_wear_rate: float = 1.0 ## Compound wear multiplier (Street 0.55, Semi-Slick 1.0, Slick 1.45)
 var tire_psi: float = 32.0 ## Live tire pressure (PSI, ideal-gas coupled to Core temp)
 var tire_cold_psi: float = 31.0
 var tire_opt_psi: float = 34.0
@@ -383,13 +389,16 @@ func update_tire_and_drive(
 
 	var temp_grip_mult := 1.02 * psi_grip_mult
 	var temp_stiff_mult := 1.00 * psi_stiff_mult
-	if tire_temp_c < 75.0:
-		var cold_t := clampf((tire_temp_c - 35.0) / 40.0, 0.0, 1.0)
-		temp_grip_mult = lerpf(0.93, 1.02, cold_t) * psi_grip_mult
-		temp_stiff_mult = lerpf(1.07, 1.00, cold_t) * psi_stiff_mult
-	elif tire_temp_c > 95.0:
-		var hot_t := clampf((tire_temp_c - 95.0) / 30.0, 0.0, 1.0)
-		temp_grip_mult = lerpf(1.02, 0.90, hot_t) * psi_grip_mult
+	if tire_temp_c < tire_opt_temp_min:
+		var cold_span := maxf(tire_opt_temp_min - 30.0, 15.0)
+		var cold_t := clampf((tire_temp_c - 30.0) / cold_span, 0.0, 1.0)
+		# Smooth S-curve: cold tires noticeably lack grip, ramping smoothly into ideal window
+		cold_t = cold_t * cold_t * (3.0 - 2.0 * cold_t)
+		temp_grip_mult = lerpf(tire_cold_grip_min, 1.02, cold_t) * psi_grip_mult
+		temp_stiff_mult = lerpf(1.09, 1.00, cold_t) * psi_stiff_mult
+	elif tire_temp_c > tire_opt_temp_max:
+		var hot_t := clampf((tire_temp_c - tire_opt_temp_max) / 35.0, 0.0, 1.0)
+		temp_grip_mult = lerpf(1.02, tire_hot_grip_min, hot_t) * psi_grip_mult
 		temp_stiff_mult = lerpf(1.00, 0.78, hot_t) * psi_stiff_mult
 
 	# Dynamic suspension camber from per-car static setup + bump gain + steering caster + body roll
@@ -407,6 +416,10 @@ func update_tire_and_drive(
 	var axle_lat_stiff := tire_stiffness_lat * _axle_lat_stiff_mult
 	var axle_bias := lerpf(1.0, _axle_lat_grip_mult, clampf((lateral_grip_mult - 0.70) / 0.30, 0.0, 1.0)) if not is_front else _axle_lat_grip_mult
 	var axle_lat_grip := lateral_grip_mult * axle_bias
+	# Realistic progressive tire wear grip curve (fresh 100% -> 1.00x, 50% -> 0.93x, worn 0% -> 0.76x)
+	var wear_grip_mult := lerpf(0.76, 1.0, sqrt(clampf(tire_wear, 0.0, 1.0)))
+	var combined_grip_mult := temp_grip_mult * wear_grip_mult
+
 	var tire_out := BrushTireModel.compute_forces(
 		normal_load,
 		v_long,
@@ -419,7 +432,7 @@ func update_tire_and_drive(
 		current_surface,
 		last_tire_output,
 		axle_lat_grip,
-		temp_grip_mult,
+		combined_grip_mult,
 		wheel_camber_rad,
 		temp_stiff_mult
 	)
@@ -428,12 +441,12 @@ func update_tire_and_drive(
 	var patch_speed := sqrt(v_long * v_long + v_lat * v_lat)
 	var load_norm := clampf(normal_load / 3500.0, 0.2, 1.8)
 	var speed_norm := clampf(patch_speed / 18.0, 0.0, 2.0)
-	var airflow := clampf(patch_speed / 50.0, 0.0, 1.0) * 0.036
+	var airflow := clampf(patch_speed / 50.0, 0.0, 1.0) * 0.026
 
 	# Split heat between longitudinal slip (uniform) and lateral slip (camber-weighted across I / M / O)
-	var long_heat := clampf(absf(tire_out.slip_ratio) * 2.4, 0.0, 1.5) * load_norm * speed_norm * 3.6
-	var lat_heat := clampf(absf(tire_out.slip_angle) * 4.5, 0.0, 1.6) * load_norm * speed_norm * 4.0
-	var flex_heat := clampf(patch_speed / 25.0, 0.0, 1.4) * load_norm * 0.72
+	var long_heat := clampf(absf(tire_out.slip_ratio) * 2.5, 0.0, 1.6) * load_norm * speed_norm * 4.6
+	var lat_heat := clampf(absf(tire_out.slip_angle) * 4.6, 0.0, 1.7) * load_norm * speed_norm * 4.4
+	var flex_heat := clampf(patch_speed / 24.0, 0.0, 1.5) * load_norm * 1.05
 
 	var c_deg := rad_to_deg(wheel_camber_rad)
 	# High PSI balloons center tread (M); low PSI overworks shoulders (I & O)
@@ -460,6 +473,13 @@ func update_tire_and_drive(
 	tire_temp_core = clampf(tire_temp_core + ((surf_avg - tire_temp_core) * 0.085 + flex_heat * 0.60 - (tire_temp_core - 35.0) * (0.0035 + airflow * 0.30)) * dt, 30.0, 125.0)
 	# Blend Core (55%) + Surface (45%) so short spin flashes don't destroy carcass grip memory
 	tire_temp_c = lerpf(tire_temp_core, surf_avg, 0.45)
+
+	# Progressive tire wear driven by sliding energy, load, speed, and overheating
+	if patch_speed > 2.0 and normal_load > 200.0:
+		var slip_e := clampf(absf(tire_out.slip_ratio) * 1.4 + absf(tire_out.slip_angle) * 2.1, 0.0, 2.2)
+		var over_heat_mult := 1.0 + clampf((tire_temp_c - tire_opt_temp_max) / 18.0, 0.0, 2.5)
+		var wear_delta := (0.00018 + slip_e * 0.00145) * load_norm * clampf(patch_speed / 28.0, 0.1, 1.8) * over_heat_mult * tire_wear_rate * dt
+		tire_wear = clampf(tire_wear - wear_delta, 0.0, 1.0)
 
 	# Rolling resistance
 	var rolling_res := -signf(v_long) * current_surface.rolling_resistance * normal_load * clampf(absf(v_long) / 0.5, 0.0, 1.0)

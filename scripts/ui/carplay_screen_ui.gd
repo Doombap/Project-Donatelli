@@ -133,6 +133,13 @@ var _set_bridge_lbl: Label
 var _set_bright_val: Label
 var _set_bright_slider: HSlider
 var _set_speed_steer_btn: Button
+var _set_sens_slider: HSlider
+var _set_sens_val: Label
+var _set_main_box: VBoxContainer
+var _set_curve_box: VBoxContainer
+var _set_curve_graph: SteerCurveGraph
+var _set_curve_val_lbls: Array[Label] = []
+var _set_curve_ys: Array[float] = [1.0, 0.90, 0.72, 0.54, 0.40]
 
 var _bridge_available: bool = false
 var _fallback_art: ImageTexture
@@ -141,6 +148,98 @@ var _fallback_art: ImageTexture
 # ==============================================================================
 # CUSTOM VECTOR WIDGETS (Tachometer Arc, G-Force Radar, 4-Wheel Tire Heatmap)
 # ==============================================================================
+
+class SteerCurveGraph extends Control:
+	signal point_changed(idx: int, new_val: float)
+	const SPEEDS: Array[int] = [0, 50, 100, 150, 200]
+	var values: Array[float] = [1.0, 0.90, 0.72, 0.54, 0.40]
+	var _drag_idx: int = -1
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(0, 210)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func set_values(vals: Array[float]) -> void:
+		if vals.size() == 5:
+			values = vals.duplicate()
+			queue_redraw()
+
+	func _plot_rect() -> Rect2:
+		return Rect2(Vector2(54.0, 16.0), Vector2(maxf(size.x - 76.0, 120.0), maxf(size.y - 46.0, 80.0)))
+
+	func _pt_pos(idx: int, rect: Rect2) -> Vector2:
+		var tx: float = float(idx) / 4.0
+		var ty: float = 1.0 - clampf((values[idx] - 0.15) / 0.85, 0.0, 1.0)
+		return Vector2(rect.position.x + tx * rect.size.x, rect.position.y + ty * rect.size.y)
+
+	func _gui_input(event: InputEvent) -> void:
+		var rect: Rect2 = _plot_rect()
+		if event is InputEventMouseButton:
+			var mb: InputEventMouseButton = event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				if mb.pressed:
+					var best_i: int = -1
+					var best_d: float = 34.0
+					for i: int in range(5):
+						var d: float = mb.position.distance_to(_pt_pos(i, rect))
+						if d < best_d:
+							best_d = d
+							best_i = i
+					if best_i == -1 and rect.has_point(mb.position):
+						best_i = clampi(int(round(((mb.position.x - rect.position.x) / rect.size.x) * 4.0)), 0, 4)
+					_drag_idx = best_i
+					if _drag_idx >= 0:
+						_apply_mouse_y(mb.position.y, rect)
+				else:
+					_drag_idx = -1
+		elif event is InputEventMouseMotion and _drag_idx >= 0:
+			_apply_mouse_y((event as InputEventMouseMotion).position.y, rect)
+
+	func _apply_mouse_y(my: float, rect: Rect2) -> void:
+		var ny: float = 1.0 - clampf((my - rect.position.y) / maxf(rect.size.y, 1.0), 0.0, 1.0)
+		var val: float = clampf(0.15 + ny * 0.85, 0.15, 1.0)
+		val = snappedf(val, 0.02)
+		values[_drag_idx] = val
+		queue_redraw()
+		point_changed.emit(_drag_idx, val)
+
+	func _draw() -> void:
+		var rect: Rect2 = _plot_rect()
+		var font: Font = ThemeDB.fallback_font
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.08, 0.10, 0.14, 0.92), true)
+		draw_rect(rect, Color(0.12, 0.15, 0.20, 0.95), true)
+
+		# Horizontal grid (20%..100%)
+		for pct: int in [20, 40, 60, 80, 100]:
+			var v: float = float(pct) / 100.0
+			var y: float = rect.position.y + (1.0 - clampf((v - 0.15) / 0.85, 0.0, 1.0)) * rect.size.y
+			draw_line(Vector2(rect.position.x, y), Vector2(rect.end.x, y), Color(0.24, 0.28, 0.36, 0.55), 1.0)
+			draw_string(font, Vector2(8.0, y + 4.0), "%d%%" % pct, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.65, 0.72, 0.82))
+
+		# Vertical grid (0, 50, 100, 150, 200 km/h)
+		var pts: PackedVector2Array = PackedVector2Array()
+		for i: int in range(5):
+			var p: Vector2 = _pt_pos(i, rect)
+			pts.append(p)
+			draw_line(Vector2(p.x, rect.position.y), Vector2(p.x, rect.end.y), Color(0.24, 0.28, 0.36, 0.55), 1.0)
+			draw_string(font, Vector2(p.x - 18.0, rect.end.y + 18.0), "%d km/h" % SPEEDS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.65, 0.72, 0.82))
+
+		# Filled area under curve
+		var poly: PackedVector2Array = PackedVector2Array()
+		poly.append(Vector2(pts[0].x, rect.end.y))
+		for p: Vector2 in pts:
+			poly.append(p)
+		poly.append(Vector2(pts[4].x, rect.end.y))
+		draw_colored_polygon(poly, Color(0.95, 0.52, 0.15, 0.18))
+
+		# Curve polyline + control handles
+		draw_polyline(pts, Color(0.98, 0.58, 0.18, 1.0), 3.0, true)
+		for i: int in range(5):
+			var p: Vector2 = pts[i]
+			draw_circle(p, 8.0, Color(0.98, 0.58, 0.18, 1.0))
+			draw_circle(p, 4.0, Color(0.08, 0.10, 0.14, 1.0))
+			draw_string(font, Vector2(p.x - 14.0, p.y - 12.0), "%d%%" % int(round(values[i] * 100.0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.96, 0.96, 0.98))
+
 
 class TachArcGauge extends Control:
 	var speed_kmh: int = 0
@@ -383,6 +482,15 @@ func set_tuning_context(info: Dictionary) -> void:
 	if _set_speed_steer_btn:
 		_tune_syncing = true
 		_update_toggle_btn(_set_speed_steer_btn, "Hıza Duyarlı Direksiyon", bool(info.get("speed_steer_enabled", true)))
+		if _set_sens_slider:
+			var sens: float = float(info.get("steer_sensitivity", 1.0))
+			_set_sens_slider.value = sens * 100.0
+			_set_sens_val.text = "%d%%" % int(round(sens * 100.0))
+		var c_in = info.get("speed_steer_curve", null)
+		if c_in is Array and c_in.size() == 5:
+			for i: int in range(5):
+				_set_curve_ys[i] = float(c_in[i])
+			_refresh_steer_curve_ui()
 		_tune_syncing = false
 
 	if not _tuning_supported:
@@ -755,17 +863,20 @@ func _animate_rubberband_back(target: Control) -> void:
 	_home_pill.color = Color(0.92, 0.94, 0.98, 0.48)
 
 
-func _make_card(radius: int = 20) -> PanelContainer:
+func _make_card(radius: int = 18) -> PanelContainer:
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.082, 0.090, 0.112, 0.96)
-	sb.border_color = Color(0.18, 0.21, 0.27, 0.70)
+	sb.bg_color = Color(0.075, 0.084, 0.108, 0.96)
+	sb.border_color = Color(0.24, 0.28, 0.36, 0.72)
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(radius)
-	sb.content_margin_left = 26
-	sb.content_margin_right = 26
-	sb.content_margin_top = 22
-	sb.content_margin_bottom = 22
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.32)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 4)
+	sb.content_margin_left = 24
+	sb.content_margin_right = 24
+	sb.content_margin_top = 18
+	sb.content_margin_bottom = 18
 	p.add_theme_stylebox_override("panel", sb)
 	return p
 
@@ -1542,13 +1653,20 @@ func _build_settings_app(parent: Control) -> Control:
 	card.set_anchors_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(card)
 
+	var stack := Control.new()
+	stack.set_anchors_preset(Control.PRESET_FULL_RECT)
+	card.add_child(stack)
+
+	# --- Main Settings Page ---
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 26)
-	card.add_child(vb)
+	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vb.add_theme_constant_override("separation", 18)
+	stack.add_child(vb)
+	_set_main_box = vb
 
 	var hdr := Label.new()
 	hdr.text = "Tablet Ayarları"
-	hdr.add_theme_font_size_override("font_size", 30)
+	hdr.add_theme_font_size_override("font_size", 28)
 	vb.add_child(hdr)
 
 	var b_pack := _make_slider_row("Ekran Parlaklığı", 40.0, 100.0, 5.0, 100.0, "100%", Color(0.42, 0.56, 0.88))
@@ -1562,33 +1680,181 @@ func _build_settings_app(parent: Control) -> Control:
 	)
 	vb.add_child(b_pack[0])
 
+	# Steering Sensitivity Slider + Graph button row
+	var sens_hbox := HBoxContainer.new()
+	sens_hbox.add_theme_constant_override("separation", 16)
+	vb.add_child(sens_hbox)
+
+	var s_pack := _make_slider_row("Direksiyon Hassasiyeti", 40.0, 160.0, 5.0, 100.0, "100%", Color(0.95, 0.52, 0.15))
+	var s_row: Control = s_pack[0]
+	s_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_set_sens_slider = s_pack[1]
+	_set_sens_val = s_pack[2]
+	_set_sens_slider.value_changed.connect(func(v: float):
+		_set_sens_val.text = "%d%%" % int(round(v))
+		if not _tune_syncing:
+			tuning_changed.emit("steer_sensitivity", v / 100.0)
+	)
+	sens_hbox.add_child(s_row)
+
+	var graph_btn := Button.new()
+	graph_btn.text = "Hız Eğrisi (Grafik)"
+	graph_btn.custom_minimum_size = Vector2(210, 54)
+	graph_btn.add_theme_font_size_override("font_size", 16)
+	_style_pill_button(graph_btn, Color(0.86, 0.44, 0.12))
+	_attach_hover_anim(graph_btn)
+	graph_btn.pressed.connect(func():
+		_set_main_box.visible = false
+		_set_curve_box.visible = true
+		_refresh_steer_curve_ui()
+	)
+	sens_hbox.add_child(graph_btn)
+
+	_set_speed_steer_btn = _make_toggle_btn("Hıza Duyarlı Direksiyon", func():
+		_emit_toggle("speed_steer_enabled", _set_speed_steer_btn, "Hıza Duyarlı Direksiyon")
+	)
+	_set_speed_steer_btn.custom_minimum_size = Vector2(380, 50)
+	vb.add_child(_set_speed_steer_btn)
+
 	var res_lbl := Label.new()
 	res_lbl.text = "Çözünürlük:  1280×720 HD  ·  Video Yakalama:  30 FPS"
-	res_lbl.add_theme_font_size_override("font_size", 18)
+	res_lbl.add_theme_font_size_override("font_size", 16)
 	res_lbl.add_theme_color_override("font_color", Color(0.72, 0.78, 0.86))
 	vb.add_child(res_lbl)
 
 	_set_bridge_lbl = Label.new()
 	_set_bridge_lbl.text = "SMTC & Pencere Yakalama Köprüsü:  Kontrol ediliyor..."
-	_set_bridge_lbl.add_theme_font_size_override("font_size", 18)
+	_set_bridge_lbl.add_theme_font_size_override("font_size", 16)
 	vb.add_child(_set_bridge_lbl)
-
-	_set_speed_steer_btn = _make_toggle_btn("Hıza Duyarlı Direksiyon", func():
-		_emit_toggle("speed_steer_enabled", _set_speed_steer_btn, "Hıza Duyarlı Direksiyon")
-	)
-	_set_speed_steer_btn.custom_minimum_size = Vector2(380, 54)
-	vb.add_child(_set_speed_steer_btn)
 
 	var close_btn := Button.new()
 	close_btn.text = "Floating Pencereyi Kapat (F7 / ESC)"
-	close_btn.custom_minimum_size = Vector2(300, 52)
-	close_btn.add_theme_font_size_override("font_size", 16)
+	close_btn.custom_minimum_size = Vector2(300, 48)
+	close_btn.add_theme_font_size_override("font_size", 15)
 	_style_pill_button(close_btn, Color(0.22, 0.25, 0.32))
 	_attach_hover_anim(close_btn)
 	close_btn.pressed.connect(func(): close_floating_requested.emit())
 	vb.add_child(close_btn)
 
+	# --- Speed-Sensitivity Curve Graph Subpage ---
+	var cb := VBoxContainer.new()
+	cb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cb.add_theme_constant_override("separation", 14)
+	cb.visible = false
+	stack.add_child(cb)
+	_set_curve_box = cb
+
+	var chdr_row := HBoxContainer.new()
+	chdr_row.add_theme_constant_override("separation", 12)
+	cb.add_child(chdr_row)
+
+	var chdr := Label.new()
+	chdr.text = "Hıza Göre Direksiyon Hassasiyeti Eğrisi"
+	chdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chdr.add_theme_font_size_override("font_size", 24)
+	chdr_row.add_child(chdr)
+
+	var creset_btn := Button.new()
+	creset_btn.text = "Sıfırla"
+	creset_btn.custom_minimum_size = Vector2(110, 40)
+	_style_pill_button(creset_btn, Color(0.32, 0.22, 0.24))
+	_attach_hover_anim(creset_btn)
+	creset_btn.pressed.connect(func():
+		_set_curve_ys = [1.0, 0.90, 0.72, 0.54, 0.40]
+		_refresh_steer_curve_ui()
+		tuning_changed.emit("curve_reset", 1.0)
+	)
+	chdr_row.add_child(creset_btn)
+
+	var cback_btn := Button.new()
+	cback_btn.text = "Geri"
+	cback_btn.custom_minimum_size = Vector2(100, 40)
+	_style_pill_button(cback_btn, Color(0.22, 0.26, 0.34))
+	_attach_hover_anim(cback_btn)
+	cback_btn.pressed.connect(func():
+		_set_curve_box.visible = false
+		_set_main_box.visible = true
+	)
+	chdr_row.add_child(cback_btn)
+
+	_set_curve_graph = SteerCurveGraph.new()
+	_set_curve_graph.point_changed.connect(func(idx: int, new_val: float):
+		_set_curve_ys[idx] = new_val
+		_refresh_steer_curve_ui()
+		tuning_changed.emit("curve_pt_%d" % idx, new_val)
+	)
+	cb.add_child(_set_curve_graph)
+
+	# 5 numeric speed point columns (0, 50, 100, 150, 200 km/h)
+	var pts_row := HBoxContainer.new()
+	pts_row.add_theme_constant_override("separation", 10)
+	cb.add_child(pts_row)
+	_set_curve_val_lbls.clear()
+	var speeds: Array[int] = [0, 50, 100, 150, 200]
+	for i: int in range(5):
+		var col_vb := VBoxContainer.new()
+		col_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col_vb.add_theme_constant_override("separation", 4)
+		pts_row.add_child(col_vb)
+
+		var spd_l := Label.new()
+		spd_l.text = "%d km/h" % speeds[i]
+		spd_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		spd_l.add_theme_font_size_override("font_size", 14)
+		spd_l.add_theme_color_override("font_color", Color(0.70, 0.76, 0.86))
+		col_vb.add_child(spd_l)
+
+		var ctrl_hb := HBoxContainer.new()
+		ctrl_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		ctrl_hb.add_theme_constant_override("separation", 6)
+		col_vb.add_child(ctrl_hb)
+
+		var idx_copy: int = i
+		var minus_b := Button.new()
+		minus_b.text = "-"
+		minus_b.custom_minimum_size = Vector2(36, 36)
+		_style_pill_button(minus_b, Color(0.20, 0.24, 0.30))
+		minus_b.pressed.connect(func():
+			_set_curve_ys[idx_copy] = clampf(snappedf(_set_curve_ys[idx_copy] - 0.05, 0.01), 0.15, 1.0)
+			_refresh_steer_curve_ui()
+			tuning_changed.emit("curve_pt_%d" % idx_copy, _set_curve_ys[idx_copy])
+		)
+		ctrl_hb.add_child(minus_b)
+
+		var val_l := Label.new()
+		val_l.text = "%d%%" % int(round(_set_curve_ys[i] * 100.0))
+		val_l.custom_minimum_size = Vector2(54, 0)
+		val_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		val_l.add_theme_font_size_override("font_size", 16)
+		val_l.add_theme_color_override("font_color", Color(0.98, 0.62, 0.24))
+		ctrl_hb.add_child(val_l)
+		_set_curve_val_lbls.append(val_l)
+
+		var plus_b := Button.new()
+		plus_b.text = "+"
+		plus_b.custom_minimum_size = Vector2(36, 36)
+		_style_pill_button(plus_b, Color(0.20, 0.24, 0.30))
+		plus_b.pressed.connect(func():
+			_set_curve_ys[idx_copy] = clampf(snappedf(_set_curve_ys[idx_copy] + 0.05, 0.01), 0.15, 1.0)
+			_refresh_steer_curve_ui()
+			tuning_changed.emit("curve_pt_%d" % idx_copy, _set_curve_ys[idx_copy])
+		)
+		ctrl_hb.add_child(plus_b)
+
+	var hint_l := Label.new()
+	hint_l.text = "Grafikteki noktaları sürükleyebilir veya +/- ile tam değer girebilirsin (değişiklikler otomatik kaydedilir)."
+	hint_l.add_theme_font_size_override("font_size", 13)
+	hint_l.add_theme_color_override("font_color", Color(0.58, 0.64, 0.74))
+	cb.add_child(hint_l)
+
 	return card
+
+
+func _refresh_steer_curve_ui() -> void:
+	if _set_curve_graph:
+		_set_curve_graph.set_values(_set_curve_ys)
+	for i: int in range(mini(_set_curve_val_lbls.size(), _set_curve_ys.size())):
+		_set_curve_val_lbls[i].text = "%d%%" % int(round(_set_curve_ys[i] * 100.0))
 
 
 # ==============================================================================
@@ -1736,14 +2002,18 @@ func _attach_hover_anim(btn: Button) -> void:
 func _style_pill_button(btn: Button, bg_col: Color) -> void:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg_col
+	sb.border_color = Color(1.0, 1.0, 1.0, 0.12)
+	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(14)
 	var hov := sb.duplicate() as StyleBoxFlat
 	hov.bg_color = bg_col.lightened(0.14)
+	hov.border_color = Color(1.0, 1.0, 1.0, 0.26)
 	var prs := sb.duplicate() as StyleBoxFlat
 	prs.bg_color = bg_col.darkened(0.14)
 	btn.add_theme_stylebox_override("normal", sb)
 	btn.add_theme_stylebox_override("hover", hov)
 	btn.add_theme_stylebox_override("pressed", prs)
+	btn.add_theme_stylebox_override("focus", hov)
 	btn.add_theme_color_override("font_color", Color(0.98, 0.99, 1.0))
 
 

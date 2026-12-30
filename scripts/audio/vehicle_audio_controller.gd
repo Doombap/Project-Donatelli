@@ -47,8 +47,8 @@ func setup(vehicle: VehicleController, cfg: VehicleConfig) -> void:
 			_fo_player.gearbox_whine = 0.10
 
 		add_child(_fo_player)
-		# Emphasize exhaust & keep road/wind/intake hiss subtle
-		_fo_player.set_mix_levels(1.20, 0.80, 1.0, 0.12, 0.12)
+		# Balanced mix: crisp exhaust/engine + clearly audible tire/road/wind feedback
+		_fo_player.set_mix_levels(1.15, 0.85, 1.0, 0.34, 0.28)
 
 		# Start parked cars paused (LOD 2 = 0% CPU) until player enters
 		_fo_player.set_lod(2)
@@ -71,7 +71,7 @@ func _surface_to_fo_type(surface_id: String) -> int:
 	match surface_id:
 		"wet_asphalt":
 			return 1
-		"gravel":
+		"gravel", "kerb":
 			return 2
 		"dirt":
 			return 3

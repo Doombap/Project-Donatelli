@@ -36,6 +36,7 @@ var _shift_cooldown: float = 0.0
 var _prev_clutch_eng: float = 1.0
 var _clutch_release_window: float = 0.0
 var _shift_had_clutch: bool = false
+var _auto_clutch_ramp: float = 1.0
 var _driveline_torque: float = 0.0
 var _driveline_vel: float = 0.0
 
@@ -152,11 +153,24 @@ func step(
 
 			gear = target_gear
 			is_shifting = false
-			clutch_engagement = 1.0 if driver_clutch < 0.20 else clampf(1.0 - driver_clutch * 1.18, 0.0, 1.0)
+			if auto_shift and is_downshift:
+				# Smooth PDK-style auto downshift: complete rev-match and ramp clutch engagement smoothly
+				rpm = clampf(sync_rpm, config.idle_rpm, config.redline_rpm * 0.96)
+				_auto_clutch_ramp = 0.35
+				clutch_engagement = _auto_clutch_ramp
+			else:
+				_auto_clutch_ramp = 1.0
+				clutch_engagement = 1.0 if driver_clutch < 0.20 else clampf(1.0 - driver_clutch * 1.18, 0.0, 1.0)
 			shift_finish_event = true
-			_shift_cooldown = 0.12 if is_downshift else 0.35
+			if auto_shift:
+				_shift_cooldown = 0.30 if is_downshift else 0.35
+			else:
+				_shift_cooldown = 0.12 if is_downshift else 0.35
 		else:
 			clutch_engagement = 0.0
+	elif _auto_clutch_ramp < 1.0:
+		_auto_clutch_ramp = move_toward(_auto_clutch_ramp, 1.0, dt * 4.5)
+		clutch_engagement = minf(clutch_engagement, _auto_clutch_ramp)
 
 	# 2. Automatic transmission logic (driven by true ground speed — prevents wheelspin gear-hunting!)
 	if auto_shift and not is_shifting and _shift_cooldown <= 0.0:
@@ -286,7 +300,7 @@ func step(
 			var next_ratio := absf(get_gear_ratio(target_gear) * config.final_drive)
 			var wheel_r := maxf(config.rear_radius_m if config.rear_torque_split >= config.front_torque_split else config.front_radius_m, 0.22)
 			var match_omega := clampf(absf(forward_speed_mps / wheel_r) * next_ratio, config.idle_rpm * (TAU / 60.0), config.redline_rpm * 0.96 * (TAU / 60.0))
-			omega_e = lerpf(omega_e, match_omega, clampf(dt * 18.0, 0.0, 1.0))
+			omega_e = lerpf(omega_e, match_omega, clampf(dt * 28.0, 0.0, 1.0))
 		else:
 			omega_e += ((engine_torque + idle_gov) / i_fly) * dt * 0.72
 		clutch_kick_boost = move_toward(clutch_kick_boost, 0.0, dt * 6.0)
@@ -301,8 +315,11 @@ func step(
 			clutch_kick_boost = move_toward(clutch_kick_boost, 0.0, dt * 6.0)
 		else:
 			var clutch_cap := config.peak_torque_nm * 1.55 * clutch_engagement * clutch_fade_mult
+			# Realistic overrun/downshift negative torque cap (~35% of peak torque) so rough downshifts
+			# give authentic engine braking without locking driven wheels to -50..-100% slip (bypassing ABS)
+			var clutch_neg_cap := config.peak_torque_nm * 0.35 * clutch_engagement * clutch_fade_mult
 			var k_cl := (i_fly * 30.0) * clutch_engagement
-			t_clutch = clampf(engine_torque * clutch_engagement + k_cl * (omega_e - omega_gb), -clutch_cap, clutch_cap)
+			t_clutch = clampf(engine_torque * clutch_engagement + k_cl * (omega_e - omega_gb), -clutch_neg_cap, clutch_cap)
 			# Engine flywheel reacts to the exact opposite torque (-t_clutch): true angular momentum conservation!
 			var net_eng_t := (engine_torque + idle_gov) - t_clutch
 			omega_e += (net_eng_t / i_fly) * dt * 0.85
@@ -418,12 +435,14 @@ func _update_auto_shift(raw_throttle: float, raw_brake: float, forward_speed_mps
 		if raw_brake > 0.15:
 			downshift_rpm = maxf(downshift_rpm, lerpf(config.redline_rpm * 0.34, config.redline_rpm * 0.48, clampf(raw_brake, 0.0, 1.0)))
 
+		var high_g_corner := abs_g_lat > 0.65
+		var allow_downshift := (not high_g_corner and (raw_brake > 0.15 or abs_g_lat <= 0.40)) or (ground_rpm < config.redline_rpm * 0.28)
 		if (ground_rpm >= upshift_rpm or (rpm >= config.redline_rpm * 0.96 and ground_rpm >= config.redline_rpm * 0.72)) and raw_throttle > 0.08 and gear < config.gear_ratios.size():
 			_begin_shift(gear + 1)
-		elif ground_rpm <= downshift_rpm and gear > 1 and (raw_brake > 0.15 or abs_g_lat <= 0.35):
+		elif ground_rpm <= downshift_rpm and gear > 1 and allow_downshift:
 			var cur_r := maxf(absf(get_gear_ratio(gear)), 0.01)
 			var next_r := absf(get_gear_ratio(gear - 1))
-			if ground_rpm * (next_r / cur_r) < config.redline_rpm * 0.88:
+			if ground_rpm * (next_r / cur_r) < config.redline_rpm * 0.85:
 				_begin_shift(gear - 1)
 	elif gear == 0:
 		if raw_throttle > 0.15:

@@ -74,7 +74,7 @@ func start_recording() -> void:
 		+ "grip_fl,grip_fr,grip_rl,grip_rr,temp_fl,temp_fr,temp_rl,temp_rr,"
 		+ "ti_fl,to_fl,ti_fr,to_fr,ti_rl,to_rl,ti_rr,to_rr,tc_fl,tc_fr,tc_rl,tc_rr,"
 		+ "psi_fl,psi_fr,psi_rl,psi_rr,btemp_fl,btemp_fr,btemp_rl,btemp_rr,bfade_fl,bfade_fr,"
-		+ "mz_fl,mz_fr,arb_f,arb_r,aero_f,aero_r,dccd_f,oil_c,ic_c,clt_c,fuel_l,surface,frame"
+		+ "mz_fl,mz_fr,arb_f,arb_r,aero_f,aero_r,dccd_f,oil_c,ic_c,clt_c,fuel_l,wear_fl,wear_fr,wear_rl,wear_rr,surface,lap_num,sector,cur_lap_s,best_lap_s,steer_sens,custom_curve,frame"
 	)
 	_elapsed = 0.0
 	_accum = 0.0
@@ -92,6 +92,9 @@ func start_recording() -> void:
 		"car": str(_vehicle.config.display_name) if _vehicle.config else preset_id,
 		"tire_compound": _vehicle.get_tire_compound_name() if _vehicle.has_method("get_tire_compound_name") else "Street",
 		"speed_steer_en": _vehicle.speed_steer_enabled,
+		"steer_sens": _vehicle.input_mgr.steer_sensitivity if _vehicle.input_mgr != null else 1.0,
+		"custom_curve": _vehicle.input_mgr.use_custom_speed_curve if _vehicle.input_mgr != null else false,
+		"best_lap_s": -1.0,
 		"max_speed_kmh": 0.0,
 		"peak_lat_g": 0.0,
 		"peak_long_g": 0.0,
@@ -144,10 +147,15 @@ func _write_summary() -> void:
 	var sf := FileAccess.open("%s/summary.txt" % current_session_dir, FileAccess.WRITE)
 	if sf == null:
 		return
-	sf.store_line("Session: %s | Tire: %s | SpeedSteer: %s" % [
+	var best_lap_s := float(_stats.get("best_lap_s", -1.0))
+	var best_lap_txt := ("%.3fs" % best_lap_s) if best_lap_s > 0.0 else "--"
+	sf.store_line("Session: %s | Tire: %s | SpeedSteer: %s | SteerSens: %.2f | CustomCurve: %s | BestLap: %s" % [
 		_stats.get("car", ""),
 		str(_stats.get("tire_compound", "Street")),
-		"ON" if bool(_stats.get("speed_steer_en", true)) else "OFF"
+		"ON" if bool(_stats.get("speed_steer_en", true)) else "OFF",
+		float(_stats.get("steer_sens", 1.0)),
+		"ON" if bool(_stats.get("custom_curve", false)) else "OFF",
+		best_lap_txt
 	])
 	sf.store_line("Duration: %.2fs | Rows: %d (60Hz) | Screenshots: %d | Asphalt=%d Offroad=%d" % [
 		_elapsed, sample_count, frame_count, int(_stats.get("asphalt_rows", 0)), int(_stats.get("offroad_rows", 0))
@@ -455,7 +463,10 @@ func _physics_process(dt: float) -> void:
 		float(ws[2].get("brake_temp_c", 140.0)), float(ws[3].get("brake_temp_c", 140.0)),
 		float(ws[0].get("brake_fade", 1.0)), float(ws[1].get("brake_fade", 1.0)),
 	]
-	row += "%.1f,%.1f,%.0f,%.0f,%.0f,%.0f,%.2f,%.1f,%.1f,%.1f,%.2f,%s,%s" % [
+	var lap_info := _get_lap_timer_info()
+	var s_sens := _vehicle.input_mgr.steer_sensitivity if _vehicle.input_mgr != null else 1.0
+	var s_custom := 1 if (_vehicle.input_mgr != null and _vehicle.input_mgr.use_custom_speed_curve) else 0
+	row += "%.1f,%.1f,%.0f,%.0f,%.0f,%.0f,%.2f,%.1f,%.1f,%.1f,%.2f,%.1f,%.1f,%.1f,%.1f,%s,%d,%d,%.3f,%.3f,%.2f,%d,%s" % [
 		float(ws[0].get("mz", 0.0)), float(ws[1].get("mz", 0.0)),
 		float(tel.get("arb_front_n", 0.0)), float(tel.get("arb_rear_n", 0.0)),
 		float(tel.get("aero_front_n", 0.0)), float(tel.get("aero_rear_n", 0.0)),
@@ -464,12 +475,27 @@ func _physics_process(dt: float) -> void:
 		float(tel.get("ic_temp_c", 35.0)),
 		float(tel.get("clutch_temp_c", 55.0)),
 		float(tel.get("fuel_l", 35.0)),
+		float(ws[0].get("wear_pct", 100.0)),
+		float(ws[1].get("wear_pct", 100.0)),
+		float(ws[2].get("wear_pct", 100.0)),
+		float(ws[3].get("wear_pct", 100.0)),
 		str(tel.get("surface", "dry_asphalt")),
+		int(lap_info["lap_num"]),
+		int(lap_info["sector"]),
+		float(lap_info["cur_lap_s"]),
+		float(lap_info["best_lap_s"]),
+		s_sens,
+		s_custom,
 		_last_frame_name,
 	]
 
 	_file.store_line(row)
 	sample_count += 1
+	_stats["steer_sens"] = s_sens
+	_stats["custom_curve"] = (s_custom == 1)
+	var b_lap := float(lap_info["best_lap_s"])
+	if b_lap > 0.0 and (float(_stats.get("best_lap_s", -1.0)) < 0.0 or b_lap < float(_stats.get("best_lap_s", -1.0))):
+		_stats["best_lap_s"] = b_lap
 
 	# Track live session summary metrics
 	_stats["max_speed_kmh"] = maxf(float(_stats["max_speed_kmh"]), speed_kmh)
@@ -521,3 +547,20 @@ func _physics_process(dt: float) -> void:
 			any_bottom = true
 	if any_bottom:
 		_stats["bottom_outs"] = int(_stats["bottom_outs"]) + 1
+
+
+func _get_lap_timer_info() -> Dictionary:
+	var out := {"lap_num": 0, "sector": 0, "cur_lap_s": 0.0, "best_lap_s": -1.0}
+	if _vehicle == null or _vehicle.get_tree() == null:
+		return out
+	var scene_root := _vehicle.get_tree().current_scene
+	if scene_root == null:
+		return out
+	var builder := scene_root.get_node_or_null("TsukubaTrackBuilder")
+	if builder == null:
+		return out
+	out["lap_num"] = int(builder.get("_lap_number"))
+	out["sector"] = int(builder.get("_sector_idx"))
+	out["cur_lap_s"] = float(builder.get("_cur_lap_time"))
+	out["best_lap_s"] = float(builder.get("_best_lap_time"))
+	return out

@@ -44,6 +44,14 @@ const ALL_ACTIONS: Array[String] = [
 @export_range(1.0, 3.0, 0.05) var steer_gamma: float = 1.6
 @export_range(0.1, 1.0, 0.02) var speed_steer_min_scale: float = 0.32
 @export_range(40.0, 350.0, 5.0) var speed_steer_max_kmh: float = 180.0
+@export var use_custom_speed_curve: bool = false
+var speed_steer_curve: PackedVector2Array = PackedVector2Array([
+	Vector2(0.0, 1.00),
+	Vector2(50.0, 0.90),
+	Vector2(100.0, 0.72),
+	Vector2(150.0, 0.54),
+	Vector2(200.0, 0.40),
+])
 @export_range(1.0, 30.0, 0.5) var steer_smoothing: float = 8.0
 @export_range(1.0, 40.0, 0.5) var steer_return_smoothing: float = 14.0
 @export_range(1.0, 12.0, 0.25) var keyboard_steer_rate: float = 3.5
@@ -333,13 +341,56 @@ func apply_deadzone(value: float, dz: float) -> float:
 	return signf(value) * clampf((mag - dz) / maxf(1.0 - dz, 0.001), 0.0, 1.0)
 
 
+func sample_speed_steer_curve(speed_kmh: float) -> float:
+	var n := speed_steer_curve.size()
+	if n == 0:
+		return 1.0
+	var s := maxf(speed_kmh, 0.0)
+	if s <= speed_steer_curve[0].x:
+		return clampf(speed_steer_curve[0].y, 0.15, 1.0)
+	if s >= speed_steer_curve[n - 1].x:
+		return clampf(speed_steer_curve[n - 1].y, 0.15, 1.0)
+	for i in range(n - 1):
+		var a := speed_steer_curve[i]
+		var b := speed_steer_curve[i + 1]
+		if s >= a.x and s <= b.x:
+			var t := (s - a.x) / maxf(b.x - a.x, 0.001)
+			return clampf(lerpf(a.y, b.y, t), 0.15, 1.0)
+	return 1.0
+
+
+func set_speed_steer_curve_point(index: int, scale_val: float) -> void:
+	if index < 0 or index >= speed_steer_curve.size():
+		return
+	var pt := speed_steer_curve[index]
+	speed_steer_curve[index] = Vector2(pt.x, clampf(scale_val, 0.15, 1.0))
+	use_custom_speed_curve = true
+
+
+func reset_speed_steer_curve() -> void:
+	speed_steer_curve = PackedVector2Array([
+		Vector2(0.0, 1.00),
+		Vector2(50.0, 0.90),
+		Vector2(100.0, 0.72),
+		Vector2(150.0, 0.54),
+		Vector2(200.0, 0.40),
+	])
+	use_custom_speed_curve = false
+
+
 func shape_steering(norm_val: float, speed_kmh: float) -> float:
 	var v := -norm_val if invert_steering else norm_val
 	var curved := signf(v) * pow(absf(v), maxf(steer_gamma, 1.0)) * steer_sensitivity
 	curved = clampf(curved, -1.0, 1.0)
-	# Gentle inverse-speed steering curve so 120+ km/h corners keep front tires near peak 6-8 deg slip
-	var speed_scale := 1.0 / (1.0 + pow(maxf(speed_kmh, 0.0) / 52.0, 1.30))
-	speed_scale = clampf(speed_scale, speed_steer_min_scale, 1.0)
+	if speed_kmh <= 0.01:
+		return curved
+	var speed_scale := 1.0
+	if use_custom_speed_curve:
+		speed_scale = sample_speed_steer_curve(speed_kmh)
+	else:
+		# Gentle inverse-speed steering curve so 120+ km/h corners keep front tires near peak 6-8 deg slip
+		speed_scale = 1.0 / (1.0 + pow(maxf(speed_kmh, 0.0) / 52.0, 1.30))
+		speed_scale = clampf(speed_scale, speed_steer_min_scale, 1.0)
 	return curved * speed_scale
 
 
@@ -407,8 +458,14 @@ func _get_bound_joy_axis_strength(action_name: String) -> float:
 			if jm.axis == JOY_AXIS_LEFT_X and not _sim_device_override and absf(raw) > 0.20:
 				var ly := _read_joy_axis(JOY_AXIS_LEFT_Y)
 				var radial_mag := sqrt(raw * raw + ly * ly)
-				if radial_mag > 0.72 and absf(raw) >= absf(ly) * 0.85:
-					raw = signf(raw) * minf(absf(raw) / maxf(absf(raw) / radial_mag, 0.78), 1.0)
+				# Smooth circular-rim compensation (continuous smoothstep — zero step-cliff discontinuity!)
+				var rim_blend := smoothstep(0.55, 0.92, radial_mag)
+				var horiz_ratio := absf(raw) / maxf(absf(ly), 0.001)
+				var horiz_blend := smoothstep(0.65, 1.15, horiz_ratio)
+				var boost_w := rim_blend * horiz_blend
+				if boost_w > 0.001:
+					var target_mag := minf(absf(raw) / maxf(absf(raw) / maxf(radial_mag, 0.001), 0.78), 1.0)
+					raw = signf(raw) * lerpf(absf(raw), target_mag, boost_w)
 			var directional := raw * signf(jm.axis_value) if absf(jm.axis_value) > 0.001 else raw
 			if directional > 0.0:
 				var dz := stick_deadzone if jm.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y] else trigger_deadzone
@@ -599,6 +656,11 @@ func save_config(path: String = config_path) -> Error:
 	cfg.set_value("tuning", "stick_deadzone", stick_deadzone)
 	cfg.set_value("tuning", "trigger_deadzone", trigger_deadzone)
 	cfg.set_value("tuning", "steer_sensitivity", steer_sensitivity)
+	cfg.set_value("tuning", "use_custom_speed_curve", use_custom_speed_curve)
+	var curve_ys: Array = []
+	for pt in speed_steer_curve:
+		curve_ys.append(pt.y)
+	cfg.set_value("tuning", "speed_steer_curve_ys", curve_ys)
 	cfg.set_value("tuning", "steer_gamma", steer_gamma)
 	cfg.set_value("tuning", "speed_steer_min_scale", speed_steer_min_scale)
 	cfg.set_value("tuning", "speed_steer_max_kmh", speed_steer_max_kmh)
@@ -636,6 +698,12 @@ func load_config(path: String = config_path) -> Error:
 	stick_deadzone = float(cfg.get_value("tuning", "stick_deadzone", stick_deadzone))
 	trigger_deadzone = float(cfg.get_value("tuning", "trigger_deadzone", trigger_deadzone))
 	steer_sensitivity = float(cfg.get_value("tuning", "steer_sensitivity", steer_sensitivity))
+	use_custom_speed_curve = bool(cfg.get_value("tuning", "use_custom_speed_curve", use_custom_speed_curve))
+	var saved_ys = cfg.get_value("tuning", "speed_steer_curve_ys", [])
+	if saved_ys is Array and saved_ys.size() == speed_steer_curve.size():
+		for i in range(speed_steer_curve.size()):
+			var pt := speed_steer_curve[i]
+			speed_steer_curve[i] = Vector2(pt.x, clampf(float(saved_ys[i]), 0.15, 1.0))
 	steer_gamma = float(cfg.get_value("tuning", "steer_gamma", steer_gamma))
 	speed_steer_min_scale = float(cfg.get_value("tuning", "speed_steer_min_scale", speed_steer_min_scale))
 	speed_steer_max_kmh = float(cfg.get_value("tuning", "speed_steer_max_kmh", speed_steer_max_kmh))

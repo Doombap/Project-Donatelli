@@ -175,6 +175,7 @@ func load_vehicle(preset_key: String) -> void:
 	input_mgr.keyboard_steer_rate = config.keyboard_steer_rate
 	input_mgr.steer_smoothing = config.steer_smoothing * rack_ratio
 	input_mgr.steer_return_smoothing = config.steer_return_smoothing * rack_ratio
+	set_tire_compound(tire_compound)
 
 
 func _build_chassis_collider() -> void:
@@ -1013,24 +1014,36 @@ func _update_haptics(speed_kmh: float) -> void:
 	var max_slip := 0.0
 	var max_rough := 0.0
 	var max_thump := 0.0
+	var on_kerb := false
 	for w in wheels:
 		if w.is_grounded:
 			max_slip = maxf(max_slip, w.last_tire_output.grip_utilization)
-			if w.current_surface.surface_id != "dry_asphalt":
+			if w.current_surface.surface_id == "kerb":
+				on_kerb = true
+			elif w.current_surface.surface_id != "dry_asphalt":
 				max_rough = maxf(max_rough, w.current_surface.roughness_amplitude)
 			max_thump = maxf(max_thump, w.impact_thump)
 
-	# Tactile rumble (~25-30% stronger) on rough surfaces/kerbs; smooth dry asphalt stays calm
-	weak += clampf(max_rough * 9.5 * clampf(speed_kmh / 70.0, 0.0, 1.0), 0.0, 0.30) * road_s
-	# Tire scrub & pneumatic-trail loss whisper when front/rear tires pass peak limit
-	if max_slip > 0.94 and speed_kmh > 20.0:
+	# Distinct 18 Hz rumble-strip buzz when riding apex kerbs
+	if on_kerb and speed_kmh > 12.0:
+		var kerb_pulse := 1.0 if fmod(Time.get_ticks_msec() * 0.001 * 18.0, 1.0) > 0.40 else 0.25
+		var kerb_spd := clampf(speed_kmh / 80.0, 0.25, 1.0)
+		weak = maxf(weak, 0.42 * kerb_pulse * kerb_spd * road_s)
+		strong = maxf(strong, 0.30 * kerb_pulse * kerb_spd * road_s)
+
+	# Tactile rumble on off-road / gravel / dirt; smooth dry asphalt stays calm
+	weak += clampf(max_rough * 10.5 * clampf(speed_kmh / 65.0, 0.0, 1.0), 0.0, 0.36) * road_s
+	# Differentiated front understeer scrub (weak motor) vs rear oversteer slide (strong motor)
+	if wheels.size() >= 4 and speed_kmh > 22.0:
+		var f_util := maxf(wheels[0].last_tire_output.grip_utilization, wheels[1].last_tire_output.grip_utilization)
+		var r_util := maxf(wheels[2].last_tire_output.grip_utilization, wheels[3].last_tire_output.grip_utilization)
+		if f_util > 0.88:
+			weak += clampf((f_util - 0.88) * 0.55, 0.0, 0.28) * slip_s
+		if r_util > 0.90:
+			strong = maxf(strong, clampf((r_util - 0.90) * 0.72, 0.0, 0.45) * slip_s)
+	elif max_slip > 0.94 and speed_kmh > 20.0:
 		weak += clampf((max_slip - 0.94) * 0.42, 0.0, 0.24) * slip_s
 		strong = maxf(strong, clampf((max_slip - 0.94) * 0.65, 0.0, 0.40) * slip_s)
-	elif speed_kmh > 35.0 and absf(input_steer) > 0.30 and wheels.size() >= 2:
-		var f_util := maxf(wheels[0].last_tire_output.grip_utilization, wheels[1].last_tire_output.grip_utilization)
-		var f_trail := minf(wheels[0].last_tire_output.pneumatic_trail, wheels[1].last_tire_output.pneumatic_trail)
-		if f_util > 0.88 and f_trail < 0.008:
-			weak = maxf(weak, 0.13 * slip_s)
 	# Crisp rev-limiter buzz
 	if drivetrain.rev_limiter_cut > 0.0:
 		weak += 0.35 * rev_s
@@ -1068,10 +1081,22 @@ func set_tire_compound(idx: int) -> void:
 		return
 	var g_mult: float = float(TIRE_COMPOUND_GRIP[tire_compound])
 	var s_mult: float = float(TIRE_COMPOUND_STIFF[tire_compound])
+	# Compound-specific thermal windows (cold tires truly lack grip until warmed!)
+	var opt_min: float = [60.0, 72.0, 82.0][tire_compound]
+	var opt_max: float = [85.0, 95.0, 105.0][tire_compound]
+	var cold_min: float = [0.88, 0.82, 0.74][tire_compound]
+	var hot_min: float = [0.86, 0.88, 0.87][tire_compound]
+	var wear_mult: float = [0.55, 1.00, 1.45][tire_compound]
 	for w in wheels:
 		w.tire_base_grip = config.tire_base_grip * g_mult
 		w.tire_stiffness_lat = config.tire_stiffness_lat * s_mult
 		w.tire_stiffness_long = config.tire_stiffness_long * lerpf(1.0, s_mult, 0.55)
+		w.tire_opt_temp_min = opt_min
+		w.tire_opt_temp_max = opt_max
+		w.tire_cold_grip_min = cold_min
+		w.tire_hot_grip_min = hot_min
+		w.tire_wear_rate = wear_mult
+		w.tire_wear = 1.0 # Fitting a compound mounts a fresh set of tires
 
 
 func _on_body_entered(body: Node) -> void:
@@ -1105,6 +1130,7 @@ func get_telemetry() -> Dictionary:
 			"temp_o": w.tire_temp_o,
 			"temp_core": w.tire_temp_core,
 			"psi": w.tire_psi,
+			"wear_pct": w.tire_wear * 100.0,
 			"brake_temp_c": w.brake_temp_c,
 			"brake_fade": w.brake_fade_mult,
 			"mz": w.last_tire_output.aligning_torque,

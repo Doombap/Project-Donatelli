@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Project Donatelli"
 config/description="Grounded Multiplayer Car Simulation — Jolt Physics 120Hz"
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
 [audio]
