@@ -43,13 +43,14 @@ func _run() -> void:
 	var hz := int(ProjectSettings.get_setting("physics/common/physics_ticks_per_second", 120))
 	print("=== REAL-WORLD COMPARISON REPORT (Jolt @ %d Hz) ===" % hz)
 
-	for pkey in ["civic", "supra", "impreza"]:
+	for pkey in ["civic", "supra", "impreza", "tucson"]:
 		var car := main.get_node_or_null("Vehicle_" + pkey)
 		if car == null or not benchmarks.has(pkey):
 			continue
 		var bm: Dictionary = benchmarks[pkey]
 		car.set_controlled(true)
-		var base_pos := Vector3(-40.0 if pkey == "civic" else (0.0 if pkey == "supra" else 40.0), 0.35, 0.0)
+		var x_map := {"civic": -60.0, "supra": -20.0, "impreza": 20.0, "tucson": 60.0}
+		var base_pos := Vector3(float(x_map.get(pkey, 0.0)), 0.35, 0.0)
 
 		# 1. 0-100 km/h Launch (max 9.0s)
 		_reset(car, 0.0, base_pos)

@@ -13,7 +13,7 @@ var _ip_edit: LineEdit
 var _port_edit: LineEdit
 var _steam_lobby_edit: LineEdit
 var _players_label: Label
-var _is_open: bool = false
+var is_open: bool = false
 
 
 func _ready() -> void:
@@ -161,7 +161,11 @@ func _ready() -> void:
 	s_join.text = "Join"
 	s_join.disabled = not NetworkManager.steam_addon_present
 	s_join.pressed.connect(func():
-		var lid := int(_steam_lobby_edit.text.strip_edges())
+		var raw_id := _steam_lobby_edit.text.strip_edges()
+		if not raw_id.is_valid_int():
+			_status_label.text = "Invalid Steam Lobby ID (must be numeric)."
+			return
+		var lid := int(raw_id)
 		_status_label.text = NetworkManager.join_steam_lobby(lid)
 	)
 	steam_row.add_child(s_join)
@@ -212,6 +216,7 @@ func _ready() -> void:
 	menu_btn.text = "Main Menu"
 	menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu_btn.pressed.connect(func():
+		NetworkManager.disconnect_session()
 		toggle_menu(false)
 		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
 	)
@@ -224,25 +229,31 @@ func _ready() -> void:
 	bottom_row.add_child(resume_btn)
 
 	NetworkManager.status_changed.connect(_on_status_changed)
+	_on_status_changed(NetworkManager.get_status_text())
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_menu"):
-		toggle_menu(not _is_open)
+		toggle_menu(not is_open)
 		get_viewport().set_input_as_handled()
 
 
 func toggle_menu(open: bool) -> void:
-	_is_open = open
+	is_open = open
 	visible = open
-	if DisplayServer.get_name() != "headless":
+	var p := get_parent()
+	if p != null and p.has_method("sync_mouse_mode"):
+		p.sync_mouse_mode()
+	elif DisplayServer.get_name() != "headless":
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED)
 	if not open:
 		menu_closed.emit()
 
 
 func _on_host_enet() -> void:
-	var port := int(_port_edit.text)
+	var raw_port := _port_edit.text.strip_edges()
+	var port := clampi(int(raw_port), 1024, 65535) if raw_port.is_valid_int() else NetworkManager.DEFAULT_PORT
+	_port_edit.text = str(port)
 	var res := NetworkManager.host_enet(port)
 	if res != "OK":
 		_status_label.text = res
@@ -250,7 +261,11 @@ func _on_host_enet() -> void:
 
 func _on_join_enet() -> void:
 	var ip := _ip_edit.text.strip_edges()
-	var port := int(_port_edit.text)
+	if ip.is_empty():
+		ip = "127.0.0.1"
+	var raw_port := _port_edit.text.strip_edges()
+	var port := clampi(int(raw_port), 1024, 65535) if raw_port.is_valid_int() else NetworkManager.DEFAULT_PORT
+	_port_edit.text = str(port)
 	var res := NetworkManager.join_enet(ip, port)
 	if res != "OK":
 		_status_label.text = res

@@ -44,6 +44,7 @@ extends Resource
 @export var turbo_spool_rpm: float = 2000.0
 @export var turbo_full_rpm: float = 4200.0
 @export var turbo_max_boost_bar: float = 1.35
+@export var stock_turbo_max_boost_bar: float = 1.35
 @export var turbo_spool_rate: float = 5.0
 @export var fuel_capacity_l: float = 50.0
 
@@ -102,6 +103,8 @@ extends Resource
 @export var arb_damping_ratio: float = 0.12
 @export var roll_center_front_ratio: float = 0.30
 @export var roll_center_rear_ratio: float = 0.46
+@export var anti_dive_front: float = 0.22
+@export var anti_squat_rear: float = 0.18
 @export var steering_ratio: float = 15.0 ## Lower = quicker steering rack (13.0 quick rack)
 @export var max_steer_deg: float = 34.0
 @export var steer_high_speed_deg: float = 13.5
@@ -189,6 +192,7 @@ static func load_from_json(json_path: String) -> VehicleConfig:
 	cfg.turbo_spool_rpm = float(eng.get("turbo_spool_rpm", cfg.turbo_spool_rpm))
 	cfg.turbo_full_rpm = float(eng.get("turbo_full_rpm", cfg.turbo_full_rpm))
 	cfg.turbo_max_boost_bar = float(eng.get("turbo_max_boost_bar", cfg.turbo_max_boost_bar))
+	cfg.stock_turbo_max_boost_bar = cfg.turbo_max_boost_bar
 	cfg.turbo_spool_rate = float(eng.get("turbo_spool_rate", cfg.turbo_spool_rate))
 	cfg.fuel_capacity_l = float(eng.get("fuel_capacity_l", cfg.fuel_capacity_l))
 
@@ -210,7 +214,7 @@ static func load_from_json(json_path: String) -> VehicleConfig:
 	cfg.rear_width_m = float(ti.get("rear_width_m", cfg.rear_width_m))
 
 	var br: Dictionary = data.get("brakes", {})
-	cfg.max_brake_torque_nm = float(br.get("max_brake_torque_nm", cfg.max_brake_torque_nm)) * 1.54
+	cfg.max_brake_torque_nm = float(br.get("max_brake_torque_nm", cfg.max_brake_torque_nm))
 	cfg.front_brake_bias = float(br.get("front_bias", cfg.front_brake_bias))
 	cfg.abs_equipped = bool(br.get("abs_equipped", cfg.abs_equipped))
 
@@ -252,6 +256,8 @@ static func load_from_json(json_path: String) -> VehicleConfig:
 		cfg.arb_damping_ratio = float(su.get("arb_damping_ratio", cfg.arb_damping_ratio))
 		cfg.roll_center_front_ratio = float(su.get("roll_center_front_ratio", cfg.roll_center_front_ratio))
 		cfg.roll_center_rear_ratio = float(su.get("roll_center_rear_ratio", cfg.roll_center_rear_ratio))
+		cfg.anti_dive_front = float(su.get("anti_dive_front", cfg.anti_dive_front))
+		cfg.anti_squat_rear = float(su.get("anti_squat_rear", cfg.anti_squat_rear))
 		cfg.steering_ratio = float(su.get("steering_ratio", cfg.steering_ratio))
 		cfg._apply_custom_suspension(ff, fr, trv, arbf, arbr)
 

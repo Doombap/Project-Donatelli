@@ -324,11 +324,15 @@ func _apply_setup_overrides(car: VehicleController, overrides: Dictionary) -> vo
 		if arb_r >= 0.0:
 			cfg.anti_roll_rear = cfg.spring_stiffness_rear * arb_r
 
-	# Sync wheel parameters to updated config
+	# Sync wheel parameters to updated config (including static sag and scales)
+	var k_scale: float = car.spring_stiffness_scale
+	var d_scale: float = car.damper_scale
 	for w in car.wheels:
-		w.spring_stiffness = cfg.spring_stiffness_front if w.is_front else cfg.spring_stiffness_rear
-		w.bump_damping = cfg.bump_damping_front if w.is_front else cfg.bump_damping_rear
-		w.rebound_damping = cfg.rebound_damping_front if w.is_front else cfg.rebound_damping_rear
+		w.spring_stiffness = (cfg.spring_stiffness_front if w.is_front else cfg.spring_stiffness_rear) * k_scale
+		w.bump_damping = (cfg.bump_damping_front if w.is_front else cfg.bump_damping_rear) * d_scale
+		w.rebound_damping = (cfg.rebound_damping_front if w.is_front else cfg.rebound_damping_rear) * d_scale
+		var corner_m := cfg.curb_weight_kg * (cfg.weight_distribution_front if w.is_front else (1.0 - cfg.weight_distribution_front)) * 0.5
+		w._static_sag = clampf((corner_m * 9.81) / maxf(w.spring_stiffness, 1000.0), w.max_travel * 0.25, w.max_travel * 0.58)
 		w.tire_base_grip = cfg.tire_base_grip
 		w.tire_stiffness_long = cfg.tire_stiffness_long
 		w.tire_stiffness_lat = cfg.tire_stiffness_lat
@@ -362,10 +366,21 @@ func _reset_car(car: VehicleController, speed_mps: float) -> void:
 	car.drivetrain.is_shifting = false
 	car.drivetrain.shift_timer = 0.0
 	car.drivetrain.clutch_engagement = 1.0
+	car.drivetrain._shift_cooldown = 0.0
+	car.drivetrain.rev_limiter_cut = 0.0
+	car.drivetrain.clutch_kick_boost = 0.0
+	car.drivetrain.oil_temp_c = 82.0
+	car.drivetrain.clutch_temp_c = 55.0
+	car.drivetrain.clutch_fade_mult = 1.0
+	car.drivetrain.intercooler_temp_c = 32.0
+	car.drivetrain.fuel_l = car.config.fuel_capacity_l * 0.70
+	car.drivetrain._driveline_torque = 0.0
+	car.drivetrain._driveline_vel = 0.0
+	car.drivetrain.turbo_boost_bar = 0.0
+	car.drivetrain.manifold_pressure_bar = -0.55
 	var wr := maxf(car.config.rear_radius_m, 0.25)
 	var ratio := absf(car.drivetrain.get_gear_ratio(target_g) * car.config.final_drive)
 	car.drivetrain.rpm = clampf((speed_mps / wr) * ratio * (60.0 / TAU), car.config.idle_rpm, car.config.redline_rpm * 0.88)
-	car.drivetrain.turbo_boost_bar = 0.0
 
 	car.input_steer = 0.0
 	car.input_throttle = 0.0
@@ -375,13 +390,34 @@ func _reset_car(car: VehicleController, speed_mps: float) -> void:
 	car._handbrake_state = 0.0
 	car._caster_steer_rad = 0.0
 	car._hb_latched = false
+	car._hb_prev_raw = false
+	car._hb_tap_count = 0
+	car._hb_tap_window = 0.0
+	car._hb_flick_timer = 0.0
+	car._hb_hold_full_time = 0.0
+	car._hb_ignore_until_release = false
 	car.handbrake_active = false
+	car.abs_active = false
+	car.tcs_active = false
+	car.esc_active = false
+	car._abs_hold = 0.0
+	car._tcs_hold = 0.0
+	car._esc_hold = 0.0
+	car._tcs_cut_state = 0.0
+	for ai in range(car._abs_pressure.size()):
+		car._abs_pressure[ai] = 1.0
 
 	for w in car.wheels:
 		var om := speed_mps / maxf(w.radius, 0.1)
 		w.angular_velocity = om
 		w._patch_omega = om
 		w._smoothed_v_lat = 0.0
+		w._eff_slip_ratio = 0.0
+		w._eff_slip_angle = 0.0
+		w.compression = w._static_sag
+		w.prev_compression = w._static_sag
+		w.compression_vel = 0.0
+		w.tire_wear = 1.0
 		w.tire_temp_c = 78.0
 		w.tire_temp_i = 78.0
 		w.tire_temp_m = 78.0
@@ -389,9 +425,13 @@ func _reset_car(car: VehicleController, speed_mps: float) -> void:
 		w.tire_temp_core = 76.0
 		w.brake_temp_c = 180.0
 		w.brake_fade_mult = 1.0
+		w.last_tire_output = BrushTireModel.TireOutput.new()
 
 	car.input_mgr.steering = 0.0
 	car.input_mgr.raw_steering = 0.0
+	car.input_mgr.throttle = 0.0
+	car.input_mgr.brake = 0.0
+	car.input_mgr.clutch = 0.0
 	car.input_mgr.inject_simulated_axis(JOY_AXIS_LEFT_X, 0.0)
 	car.input_mgr.inject_simulated_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	car.input_mgr.inject_simulated_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
@@ -1054,8 +1094,15 @@ func _run_braking(car: VehicleController, samples: Array[Dictionary]) -> Diction
 		_reset_car(car, v0)
 		for _i in range(int(_hz * 0.15)):
 			await get_tree().physics_frame
+		# Re-pin exact initial velocity after suspension settle so unpowered coasting doesn't shorten braking distance
+		car.linear_velocity = Vector3(0.0, car.linear_velocity.y, -v0)
+		for w in car.wheels:
+			var om0 := v0 / maxf(w.radius, 0.1)
+			w.angular_velocity = om0
+			w._patch_omega = om0
 
 		var p_start := car.global_position
+		var v_start := car.linear_velocity.length()
 		var max_dive := 0.0
 		var abs_frames := 0
 		var total_f := 0
@@ -1093,7 +1140,7 @@ func _run_braking(car: VehicleController, samples: Array[Dictionary]) -> Diction
 			t_accum += max_dur
 
 		var key_i := int(spd_kmh)
-		var avg_dec_g := (v0 * v0) / (2.0 * maxf(stop_dist, 0.1) * 9.81)
+		var avg_dec_g := (v_start * v_start) / (2.0 * maxf(stop_dist, 0.1) * 9.81)
 		out["stop_dist_%d_m" % key_i] = snappedf(stop_dist, 0.01)
 		out["stop_time_%d_s" % key_i] = snappedf(stop_time, 0.01)
 		out["avg_decel_%d_g" % key_i] = snappedf(avg_dec_g, 0.01)
@@ -1279,6 +1326,7 @@ func _run_kerb_bump(car: VehicleController, samples: Array[Dictionary]) -> Dicti
 	var max_air := 0.0
 	var peak_pitch := 0.0
 	var last_unsettled_t := 0.0
+	var bump_cross_t := -1.0
 	var passed_bump := false
 
 	for i in range(int(_hz * 4.5)):
@@ -1308,8 +1356,9 @@ func _run_kerb_bump(car: VehicleController, samples: Array[Dictionary]) -> Dicti
 
 		var pitch := absf(_pitch_deg(car))
 		peak_pitch = maxf(peak_pitch, pitch)
-		if car.global_position.z < -46.0:
+		if not passed_bump and car.global_position.z < -45.5:
 			passed_bump = true
+			bump_cross_t = t
 		if passed_bump and pitch > 0.65:
 			last_unsettled_t = t
 
@@ -1318,7 +1367,7 @@ func _run_kerb_bump(car: VehicleController, samples: Array[Dictionary]) -> Dicti
 			samples.append(s)
 			sample_recorded.emit(s)
 
-	var settle_time := maxf(0.0, last_unsettled_t - 2.3)
+	var settle_time := maxf(0.0, last_unsettled_t - bump_cross_t) if bump_cross_t >= 0.0 else 0.0
 	return {
 		"max_fz_spike_n": snappedf(max_fz_spike, 1.0),
 		"bump_stop_hits": bump_stop_hits,

@@ -39,6 +39,14 @@ func reset_peaks() -> void:
 	_peak_long_g = 0.0
 
 
+func reset_for_vehicle(in_vehicle: bool) -> void:
+	reset_peaks()
+	if not in_vehicle:
+		_tel = {}
+	if visible:
+		queue_redraw()
+
+
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var rect := Rect2(Vector2.ZERO, size)
@@ -71,7 +79,7 @@ func _draw() -> void:
 	var blink_on := fmod(Time.get_ticks_msec() * 0.001 * 8.0, 1.0) > 0.42
 	_draw_assist_badge(font, Vector2(tx, 122), 38.0, "ABS", bool(_tel.get("abs_enabled", true)), bool(_tel.get("abs_active", false)), blink_on, Color(1.0, 0.68, 0.10))
 	_draw_assist_badge(font, Vector2(tx + 44, 122), 38.0, "TCS", bool(_tel.get("tcs_enabled", true)), bool(_tel.get("tcs_active", false)), blink_on, Color(1.0, 0.68, 0.10))
-	_draw_assist_badge(font, Vector2(tx + 88, 122), 62.0, "ESC [V]", bool(_tel.get("esc_enabled", true)), bool(_tel.get("esc_active", false)), blink_on, Color(1.0, 0.32, 0.20))
+	_draw_assist_badge(font, Vector2(tx + 88, 122), 62.0, "ESC [V]", bool(_tel.get("esc_enabled", false)), bool(_tel.get("esc_active", false)), blink_on, Color(1.0, 0.32, 0.20))
 
 	# Handbrake status badge + progressive pull bar (OFF / % / LOCKED)
 	var hb_pct := clampf(float(_tel.get("handbrake_pct", 0.0)), 0.0, 1.0)

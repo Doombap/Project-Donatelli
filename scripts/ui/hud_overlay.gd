@@ -8,6 +8,7 @@ var gauge_cluster: GaugeCluster
 var debug_telemetry: DebugTelemetryOverlay
 var hud_visible: bool = true
 
+var _top_panel: PanelContainer
 var _prompt_label: Label
 var _info_label: Label
 var _controls_label: Label
@@ -62,8 +63,8 @@ func _ready() -> void:
 	add_child(debug_telemetry)
 
 	# Top-left live vehicle / surface info pill
-	var top_panel := PanelContainer.new()
-	top_panel.position = Vector2(20, 20)
+	_top_panel = PanelContainer.new()
+	_top_panel.position = Vector2(20, 20)
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(0.05, 0.07, 0.10, 0.74)
 	st.corner_radius_top_left = 10
@@ -74,11 +75,11 @@ func _ready() -> void:
 	st.content_margin_right = 14
 	st.content_margin_top = 8
 	st.content_margin_bottom = 8
-	top_panel.add_theme_stylebox_override("panel", st)
-	add_child(top_panel)
+	_top_panel.add_theme_stylebox_override("panel", st)
+	add_child(_top_panel)
 
 	var vb := VBoxContainer.new()
-	top_panel.add_child(vb)
+	_top_panel.add_child(vb)
 
 	_info_label = Label.new()
 	_info_label.text = "ON FOOT — Walk up to any car and press [F] to drive"
@@ -87,7 +88,7 @@ func _ready() -> void:
 	vb.add_child(_info_label)
 
 	_controls_label = Label.new()
-	_controls_label.text = "[WASD/Pad] Drive  [Ctrl+M] Mouse  [Shift/X] Clutch  [Space/B] HB  [E/Q or RB/LB] Shift  [M] Auto/Man  [C] Cam  [Z] Zoom  [H] HUD  [F2] Koltuk  [F3] Telemetry  [F4] Vectors  [F7] CarPlay  [F9] Log  [F10] Ekran  [ESC] Online"
+	_controls_label.text = "[WASD/Pad] Drive  [Ctrl+M] Mouse  [Shift/X] Clutch  [Space/B] HB  [E/Q or RB/LB] Shift  [M] Auto/Man  [B/X/V] ABS/TCS/ESC  [C] Cam  [Z] Zoom  [H] HUD  [F2] Koltuk  [F3] Tel  [F4] Vec  [F7] CarPlay  [F9] Log  [F10] Ekran  [ESC] Online"
 	_controls_label.add_theme_font_size_override("font_size", 12)
 	_controls_label.add_theme_color_override("font_color", Color(0.68, 0.76, 0.84))
 	vb.add_child(_controls_label)
@@ -304,21 +305,25 @@ func _make_input_bar(fill_color: Color, height: float, fill_from_right: bool) ->
 
 
 func _process(_delta: float) -> void:
-	if _pad_status_label == null:
+	if _pad_status_label == null or _pad_panel == null or not _pad_panel.visible:
 		return
 	var mouse_steer_on := (_active_vehicle != null and is_instance_valid(_active_vehicle) and _in_vehicle and _active_vehicle.has_method("is_mouse_steering_active") and _active_vehicle.is_mouse_steering_active())
 	var pads := Input.get_connected_joypads()
+	var active_pad_id := -1
+	if not pads.is_empty():
+		active_pad_id = pads[0]
+		if _active_vehicle != null and is_instance_valid(_active_vehicle) and _active_vehicle.input_mgr != null and _active_vehicle.input_mgr.active_device_id in pads:
+			active_pad_id = _active_vehicle.input_mgr.active_device_id
 	if mouse_steer_on:
 		_pad_status_label.text = "Mouse Steering [Ctrl+M] · LMB/W: Gaz · RMB/S: Fren · MMB: Ortala"
 		_pad_status_label.modulate = Color(0.35, 0.92, 1.0)
-	elif pads.is_empty():
+	elif active_pad_id < 0:
 		_pad_status_label.text = "Controller: Disconnected (Keyboard)"
 		_pad_status_label.modulate = Color(1.0, 0.78, 0.42)
 	else:
-		var id := pads[0]
-		var jname := Input.get_joy_name(id)
+		var jname := Input.get_joy_name(active_pad_id)
 		var jtype := VehicleInputManager.detect_controller_type(jname)
-		_pad_status_label.text = "Pad [%s #%d]: %s" % [jtype, id, jname]
+		_pad_status_label.text = "Pad [%s #%d]: %s" % [jtype, active_pad_id, jname]
 		_pad_status_label.modulate = Color(0.45, 1.0, 0.55)
 
 	var st := 0.0
@@ -334,7 +339,7 @@ func _process(_delta: float) -> void:
 		st = Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
 		th = Input.get_action_strength("throttle")
 		br = Input.get_action_strength("brake")
-		cl = Input.get_action_strength("clutch") if InputMap.has_action("clutch") else 0.0
+		cl = 0.0
 
 	_pad_steer_bar_l.value = maxf(0.0, st) * 100.0
 	_pad_steer_bar_r.value = maxf(0.0, -st) * 100.0
@@ -343,47 +348,71 @@ func _process(_delta: float) -> void:
 	if _pad_clutch_bar:
 		_pad_clutch_bar.value = cl * 100.0
 	_pad_values_label.text = "Steer: %+.2f  Thr: %3d%%  Brk: %3d%%  Clt: %3d%%" % [st, int(round(th * 100.0)), int(round(br * 100.0)), int(round(cl * 100.0))]
-	if not pads.is_empty():
-		var id0 := pads[0]
+	if active_pad_id >= 0:
 		_pad_values_label.text += "\nLX:%+.2f LY:%+.2f LT:%.2f RT:%.2f" % [
-			Input.get_joy_axis(id0, JOY_AXIS_LEFT_X),
-			Input.get_joy_axis(id0, JOY_AXIS_LEFT_Y),
-			Input.get_joy_axis(id0, JOY_AXIS_TRIGGER_LEFT),
-			Input.get_joy_axis(id0, JOY_AXIS_TRIGGER_RIGHT),
+			Input.get_joy_axis(active_pad_id, JOY_AXIS_LEFT_X),
+			Input.get_joy_axis(active_pad_id, JOY_AXIS_LEFT_Y),
+			Input.get_joy_axis(active_pad_id, JOY_AXIS_TRIGGER_LEFT),
+			Input.get_joy_axis(active_pad_id, JOY_AXIS_TRIGGER_RIGHT),
 		]
+
+
+func is_seat_panel_open() -> bool:
+	return _seat_panel != null and _seat_panel.visible
+
+
+func _is_cockpit_cam() -> bool:
+	if _active_vehicle != null and is_instance_valid(_active_vehicle) and _active_vehicle.camera_rig != null:
+		return _active_vehicle.camera_rig.get_mode_name() == "COCKPIT"
+	return true
+
+
+func _sync_hud_visibility() -> void:
+	var is_cockpit := _is_cockpit_cam()
+	if _top_panel:
+		_top_panel.visible = hud_visible
+	if gauge_cluster:
+		gauge_cluster.visible = hud_visible and _in_vehicle and not is_cockpit
+	if _mini_pill:
+		_mini_pill.visible = hud_visible and _in_vehicle and is_cockpit
+	if _pad_panel:
+		_pad_panel.visible = hud_visible
+	if _tire_hud_panel:
+		_tire_hud_panel.visible = hud_visible and _in_vehicle
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("hud_toggle"):
 		hud_visible = not hud_visible
-		if gauge_cluster:
-			gauge_cluster.visible = hud_visible and _in_vehicle
-		if _pad_panel:
-			_pad_panel.visible = hud_visible
-		if _tire_hud_panel:
-			_tire_hud_panel.visible = hud_visible and _in_vehicle
+		_sync_hud_visibility()
+		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var kc := (event as InputEventKey).physical_keycode if (event as InputEventKey).physical_keycode != 0 else (event as InputEventKey).keycode
 		if kc == KEY_F2:
 			if _seat_panel != null:
 				_seat_panel.toggle_panel()
+				get_viewport().set_input_as_handled()
 		elif kc == KEY_F3:
 			if debug_telemetry:
 				debug_telemetry.visible = not debug_telemetry.visible
 				if debug_telemetry.visible:
 					debug_telemetry.reset_peaks()
+				get_viewport().set_input_as_handled()
 		elif kc == KEY_F4:
 			if _debug_gizmo != null:
 				_debug_gizmo.toggle()
+				get_viewport().set_input_as_handled()
 		elif kc == KEY_F9:
 			if _telemetry_logger != null:
 				_telemetry_logger.toggle_recording()
+				get_viewport().set_input_as_handled()
 		elif kc == KEY_F11:
 			var mode := DisplayServer.window_get_mode()
 			if mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 			else:
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+			get_viewport().set_input_as_handled()
 
 
 var _in_vehicle: bool = false
@@ -399,6 +428,10 @@ func set_active_vehicle(vehicle: VehicleController) -> void:
 		_debug_gizmo.set_vehicle(vehicle)
 	if _seat_panel != null:
 		_seat_panel.set_vehicle(vehicle)
+	if debug_telemetry != null:
+		debug_telemetry.reset_for_vehicle(vehicle != null and is_instance_valid(vehicle))
+	if gauge_cluster != null:
+		gauge_cluster.reset_for_vehicle(vehicle)
 
 
 func _on_recording_changed(recording: bool, path: String) -> void:
@@ -420,12 +453,7 @@ func _on_recording_changed(recording: bool, path: String) -> void:
 
 func set_in_vehicle(in_car: bool) -> void:
 	_in_vehicle = in_car
-	if gauge_cluster:
-		gauge_cluster.visible = false
-	if _mini_pill:
-		_mini_pill.visible = in_car and hud_visible
-	if _tire_hud_panel:
-		_tire_hud_panel.visible = in_car and hud_visible
+	_sync_hud_visibility()
 	if not in_car:
 		_info_label.text = "ON FOOT — Walk up to any car and press [F] to drive"
 
@@ -463,7 +491,8 @@ func update_vehicle_telemetry(tel: Dictionary) -> void:
 			var red_v := maxf(float(tel.get("redline_rpm", 8000.0)), 1000.0)
 			_mini_rpm_bar.value = clampf((rpm_v / red_v) * 100.0, 0.0, 100.0)
 			if _mini_rpm_label:
-				_mini_rpm_label.text = "%04d RPM" % int(round(rpm_v))
+				var shift_mode := "AUTO" if bool(tel.get("auto_shift", true)) else "MAN"
+				_mini_rpm_label.text = "%04d RPM · %s" % [int(round(rpm_v)), shift_mode]
 				_mini_rpm_label.add_theme_color_override("font_color", Color(1.0, 0.32, 0.24) if rpm_v >= red_v * 0.90 else Color(0.70, 0.84, 0.96))
 	if debug_telemetry and _in_vehicle:
 		debug_telemetry.update_telemetry(tel)
@@ -488,12 +517,14 @@ func update_vehicle_telemetry(tel: Dictionary) -> void:
 			_tire_labels[i].text = "%s %d°\nC:%d°" % [wnames[i], int(round(tc)), int(round(tcore))]
 			_tire_labels[i].add_theme_color_override("font_color", col.lightened(0.25))
 	if _info_label and _in_vehicle:
-		_info_label.text = "%s (%s)  |  Cam: %s  |  Surface: %s  |  ABS:%s TCS:%s ESC:%s" % [
+		var tx_mode := "AUTO" if bool(tel.get("auto_shift", true)) else "MAN"
+		_info_label.text = "%s (%s · %s)  |  Cam: %s  |  Surface: %s  |  ABS:%s TCS:%s ESC:%s" % [
 			str(tel.get("vehicle_name", "")),
 			str(tel.get("layout", "")),
+			tx_mode,
 			str(tel.get("camera_mode", "COCKPIT")),
 			str(tel.get("surface", "dry_asphalt")).to_upper(),
 			"ON" if bool(tel.get("abs_enabled", true)) else "OFF",
 			"ON" if bool(tel.get("tcs_enabled", true)) else "OFF",
-			"ON" if bool(tel.get("esc_enabled", true)) else "OFF",
+			"ON" if bool(tel.get("esc_enabled", false)) else "OFF",
 		]

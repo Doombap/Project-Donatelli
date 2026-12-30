@@ -24,19 +24,23 @@ const ALL_ACTIONS: Array[String] = [
 	"shift_up",
 	"shift_down",
 	"clutch",
-	"camera_cycle",
-	"reset_car",
-	"interact_vehicle",
-	"toggle_gearbox",
-	"cycle_mic",
-	"toggle_ignition",
-	"next_car",
-	"prev_car",
+	"camera_toggle",
+	"camera_zoom",
+	"reset_vehicle",
+	"interact",
+	"toggle_transmission",
+	"toggle_abs",
+	"toggle_tcs",
+	"toggle_esc",
+	"headlights_toggle",
+	"hud_toggle",
+	"radial_menu",
 ]
 
 # --- Configurable Tuning (saved/loaded via ConfigFile) ---
 @export var config_path: String = "user://vehicle_controls.cfg"
 @export var auto_load_config: bool = true
+@export var enabled: bool = true
 
 @export_range(0.0, 0.45, 0.01) var stick_deadzone: float = 0.12
 @export_range(0.0, 0.35, 0.01) var trigger_deadzone: float = 0.05
@@ -114,11 +118,13 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
 		Input.joy_connection_changed.disconnect(_on_joy_connection_changed)
-	if controller_connected and active_device_id >= 0:
+	if enabled and _was_vibrating and controller_connected and active_device_id >= 0:
 		Input.stop_joy_vibration(active_device_id)
 
 
 func _input(event: InputEvent) -> void:
+	if not enabled:
+		return
 	if _is_rebinding:
 		_handle_rebind_input(event)
 		return
@@ -212,37 +218,43 @@ func _get_default_bindings() -> Dictionary:
 			_make_key(KEY_SHIFT),
 			_make_joy_btn(JOY_BUTTON_X),
 		],
-		"camera_cycle": [
-			_make_key(KEY_V),
+		"camera_toggle": [
+			_make_key(KEY_C),
 			_make_joy_btn(JOY_BUTTON_BACK),
-		],
-		"reset_car": [
-			_make_key(KEY_R),
-			_make_joy_btn(JOY_BUTTON_LEFT_STICK),
-		],
-		"interact_vehicle": [
-			_make_key(KEY_F),
-			_make_joy_btn(JOY_BUTTON_A),
-		],
-		"toggle_gearbox": [
-			_make_key(KEY_G),
 			_make_joy_btn(JOY_BUTTON_RIGHT_STICK),
 		],
-		"cycle_mic": [
-			_make_key(KEY_C),
+		"camera_zoom": [
+			_make_key(KEY_Z),
+			_make_joy_btn(JOY_BUTTON_DPAD_DOWN),
+		],
+		"reset_vehicle": [
+			_make_key(KEY_R),
+		],
+		"interact": [
+			_make_key(KEY_F),
 			_make_joy_btn(JOY_BUTTON_Y),
 		],
-		"toggle_ignition": [
-			_make_key(KEY_I),
-			_make_joy_btn(JOY_BUTTON_START),
+		"toggle_transmission": [
+			_make_key(KEY_M),
 		],
-		"next_car": [
-			_make_key(KEY_BRACKETRIGHT),
-			_make_joy_btn(JOY_BUTTON_DPAD_RIGHT),
+		"toggle_abs": [
+			_make_key(KEY_B),
 		],
-		"prev_car": [
-			_make_key(KEY_BRACKETLEFT),
-			_make_joy_btn(JOY_BUTTON_DPAD_LEFT),
+		"toggle_tcs": [
+			_make_key(KEY_X),
+		],
+		"toggle_esc": [
+			_make_key(KEY_V),
+		],
+		"headlights_toggle": [
+			_make_key(KEY_L),
+		],
+		"hud_toggle": [
+			_make_key(KEY_H),
+		],
+		"radial_menu": [
+			_make_key(KEY_TAB),
+			_make_joy_btn(JOY_BUTTON_DPAD_UP),
 		],
 	}
 
@@ -402,7 +414,8 @@ func reset_speed_steer_curve() -> void:
 func get_effective_speed_scale(speed_kmh: float) -> float:
 	if use_custom_speed_curve and speed_kmh > 0.01:
 		return sample_speed_steer_curve(speed_kmh)
-	return clampf(1.0 / (1.0 + pow(maxf(speed_kmh, 0.0) / 52.0, 1.30)), speed_steer_min_scale, 1.0)
+	var ref_kmh := maxf(speed_steer_max_kmh * 0.30, 35.0)
+	return clampf(1.0 / (1.0 + pow(maxf(speed_kmh, 0.0) / ref_kmh, 1.30)), speed_steer_min_scale, 1.0)
 
 
 func shape_steering(norm_val: float, _speed_kmh: float) -> float:
@@ -455,9 +468,12 @@ func _get_action_keyboard_strength(action_name: String) -> float:
 	for ev in InputMap.action_get_events(action_name):
 		if ev is InputEventKey:
 			var ke := ev as InputEventKey
-			var code := ke.physical_keycode if ke.physical_keycode != 0 else ke.keycode
-			if code != 0 and Input.is_physical_key_pressed(code):
-				return 1.0
+			if ke.physical_keycode != 0:
+				if Input.is_physical_key_pressed(ke.physical_keycode):
+					return 1.0
+			elif ke.keycode != 0:
+				if Input.is_key_pressed(ke.keycode):
+					return 1.0
 	return 0.0
 
 
@@ -495,8 +511,6 @@ func _get_bound_joy_axis_strength(action_name: String) -> float:
 				if Input.is_joy_button_pressed(id, jb.button_index):
 					best = 1.0
 					break
-	if best <= 0.001 and action_name in ["throttle", "brake"]:
-		best = Input.get_action_strength(action_name)
 	return clampf(best, 0.0, 1.0)
 
 
@@ -795,10 +809,38 @@ func load_config(path: String = config_path) -> Error:
 	return OK
 
 
+func load_user_preferences(path: String = config_path) -> Error:
+	# Reload user-level preferences (sensitivity, deadzones, custom speed curve, haptics)
+	# without clobbering per-vehicle rack tuning or re-mutating InputMap.
+	var cfg := ConfigFile.new()
+	var err := cfg.load(path)
+	if err != OK:
+		return err
+	stick_deadzone = float(cfg.get_value("tuning", "stick_deadzone", stick_deadzone))
+	trigger_deadzone = float(cfg.get_value("tuning", "trigger_deadzone", trigger_deadzone))
+	steer_sensitivity = float(cfg.get_value("tuning", "steer_sensitivity", steer_sensitivity))
+	use_custom_speed_curve = bool(cfg.get_value("tuning", "use_custom_speed_curve", use_custom_speed_curve))
+	var saved_ys = cfg.get_value("tuning", "speed_steer_curve_ys", [])
+	if saved_ys is Array and saved_ys.size() == speed_steer_curve.size():
+		for i in range(speed_steer_curve.size()):
+			var pt := speed_steer_curve[i]
+			speed_steer_curve[i] = Vector2(pt.x, clampf(float(saved_ys[i]), 0.15, 1.0))
+	invert_steering = bool(cfg.get_value("tuning", "invert_steering", invert_steering))
+	vibration_enabled = bool(cfg.get_value("tuning", "vibration_enabled", vibration_enabled))
+	vibration_strength = float(cfg.get_value("tuning", "vibration_strength", vibration_strength))
+	vib_road_scale = float(cfg.get_value("tuning", "vib_road_scale", vib_road_scale))
+	vib_slip_scale = float(cfg.get_value("tuning", "vib_slip_scale", vib_slip_scale))
+	vib_rev_limiter_scale = float(cfg.get_value("tuning", "vib_rev_limiter_scale", vib_rev_limiter_scale))
+	vib_collision_scale = float(cfg.get_value("tuning", "vib_collision_scale", vib_collision_scale))
+	preferred_device_id = int(cfg.get_value("tuning", "preferred_device_id", preferred_device_id))
+	return OK
+
+
 func reset_to_defaults() -> void:
 	stick_deadzone = 0.12
 	trigger_deadzone = 0.05
 	steer_sensitivity = 1.0
+	reset_speed_steer_curve()
 	steer_gamma = 1.6
 	speed_steer_min_scale = 0.32
 	speed_steer_max_kmh = 180.0

@@ -49,5 +49,22 @@
     "brake_dive_deg": [-2.2, -0.9],
     "launch_squat_deg": [0.7, 1.8],
     "top_speed_kmh": 248.0
+  },
+  "tucson": {
+    "name": "2025 Hyundai Tucson Plug-in Hybrid (AWD)",
+    "zero_to_100_s": [7.3, 8.2],
+    "zero_to_60_s": [3.3, 4.3],
+    "brake_60_to_0_m": [13.5, 17.5],
+    "brake_100_to_0_m": [37.0, 42.5],
+    "brake_140_to_0_m": [72.0, 86.0],
+    "skidpad_lat_g": [0.78, 0.87],
+    "understeer_gradient_deg_per_g": [1.0, 4.8],
+    "roll_gradient_deg_per_g": [2.4, 4.8],
+    "steer_response_63_ms": [100.0, 290.0],
+    "yaw_rate_gain_deg_per_deg": [1.5, 4.2],
+    "corner_roll_deg": [2.2, 4.4],
+    "brake_dive_deg": [-2.8, -1.0],
+    "launch_squat_deg": [0.6, 2.0],
+    "top_speed_kmh": 193.0
   }
 }

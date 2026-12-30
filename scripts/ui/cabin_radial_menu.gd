@@ -26,6 +26,8 @@ var _in_vehicle: bool = false
 var _selected_idx: int = -1
 var _wheel: RadialWheelCanvas
 var _hold_source: String = "" ## "pad" or "key"
+var _mouse_aim_vec: Vector2 = Vector2.ZERO
+var _preferred_pad_id: int = -1
 
 
 class RadialWheelCanvas extends Control:
@@ -94,24 +96,27 @@ func set_in_vehicle(in_car: bool) -> void:
 		_close(false)
 
 
+func set_preferred_pad_id(device_id: int) -> void:
+	_preferred_pad_id = device_id
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not _in_vehicle:
 		return
-	if event is InputEventKey and not event.echo:
-		var kc := (event as InputEventKey).physical_keycode if (event as InputEventKey).physical_keycode != 0 else (event as InputEventKey).keycode
-		if kc == KEY_TAB:
-			if event.pressed and not _active:
-				_open("key")
-				get_viewport().set_input_as_handled()
-			elif not event.pressed and _active and _hold_source == "key":
-				_close(true)
-				get_viewport().set_input_as_handled()
-	elif event is InputEventJoypadButton and event.button_index == JOY_BUTTON_DPAD_UP:
-		if event.pressed and not _active:
-			_open("pad")
-			get_viewport().set_input_as_handled()
-		elif not event.pressed and _active and _hold_source == "pad":
+	if event.is_action_pressed("radial_menu"):
+		if not _active:
+			var src := "pad" if (event is InputEventJoypadButton or event is InputEventJoypadMotion) else "key"
+			_open(src)
+		get_viewport().set_input_as_handled()
+		return
+	elif event.is_action_released("radial_menu"):
+		if _active:
 			_close(true)
+			get_viewport().set_input_as_handled()
+		return
+	if _active and _hold_source == "key" and event is InputEventMouseMotion:
+		if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+			_mouse_aim_vec = (_mouse_aim_vec + (event as InputEventMouseMotion).relative).limit_length(180.0)
 			get_viewport().set_input_as_handled()
 
 
@@ -123,18 +128,23 @@ func _process(dt: float) -> void:
 	if _hold_source == "pad":
 		var pads := Input.get_connected_joypads()
 		if not pads.is_empty():
+			var pid: int = _preferred_pad_id if (_preferred_pad_id >= 0 and _preferred_pad_id in pads) else pads[0]
 			var rv := Vector2(
-				Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_X),
-				Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_Y)
+				Input.get_joy_axis(pid, JOY_AXIS_RIGHT_X),
+				Input.get_joy_axis(pid, JOY_AXIS_RIGHT_Y)
 			)
 			if rv.length() > 0.30:
 				aim = rv
 	else:
-		var vp := get_viewport()
-		var center := vp.get_visible_rect().size * 0.5
-		var d := vp.get_mouse_position() - center
-		if d.length() > 38.0:
-			aim = d
+		if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+			if _mouse_aim_vec.length() > 26.0:
+				aim = _mouse_aim_vec
+		else:
+			var vp := get_viewport()
+			var center := vp.get_visible_rect().size * 0.5
+			var d := vp.get_mouse_position() - center
+			if d.length() > 38.0:
+				aim = d
 
 	if aim.length_squared() > 0.0:
 		# Angle 0 straight up (-PI/2), clockwise
@@ -152,6 +162,7 @@ func _open(source: String) -> void:
 	_active = true
 	_hold_source = source
 	_selected_idx = -1
+	_mouse_aim_vec = Vector2.ZERO
 	_wheel.visible = true
 	_wheel.fade = 0.05
 	_wheel.selected_idx = -1
@@ -164,6 +175,7 @@ func _close(execute: bool) -> void:
 	_active = false
 	_hold_source = ""
 	_selected_idx = -1
+	_mouse_aim_vec = Vector2.ZERO
 	_wheel.visible = false
 	_wheel.fade = 0.0
 	radial_state_changed.emit(false)

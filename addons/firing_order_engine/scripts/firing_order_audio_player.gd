@@ -44,6 +44,14 @@ func _ready() -> void:
 	play()
 	_playback = get_stream_playback() as AudioStreamGeneratorPlayback
 
+
+func ensure_playing() -> void:
+	if not playing:
+		play()
+		_playback = get_stream_playback() as AudioStreamGeneratorPlayback
+	elif _playback == null:
+		_playback = get_stream_playback() as AudioStreamGeneratorPlayback
+
 func load_preset(path: String) -> Dictionary:
 	var txt := FileAccess.get_file_as_string(path)
 	if txt.is_empty():
@@ -138,5 +146,9 @@ func configure_supercharger(enabled: bool, kind: int, max_boost_bar: float, pull
 		engine_node.configure_supercharger(enabled, kind, max_boost_bar, pulley_ratio, whine)
 
 func _process(_delta: float) -> void:
-	if engine_node != null and _playback != null:
+	if engine_node == null:
+		return
+	if playing and _playback == null:
+		_playback = get_stream_playback() as AudioStreamGeneratorPlayback
+	if _playback != null:
 		engine_node.fill_playback(_playback)

@@ -190,10 +190,24 @@ func _build_icon(tex_path: String, sz: float) -> TextureRect:
 	ic.custom_minimum_size = Vector2(sz, sz)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if ResourceLoader.exists(tex_path):
 		ic.texture = load(tex_path)
 	ic.modulate = Color(1, 1, 1, 0.18)
 	return ic
+
+
+func reset_for_vehicle(vehicle: VehicleController) -> void:
+	if vehicle != null and is_instance_valid(vehicle) and vehicle.config != null:
+		_disp_rpm = vehicle.drivetrain.rpm if vehicle.drivetrain != null else vehicle.config.idle_rpm
+		_disp_speed = vehicle.linear_velocity.length() * 3.6
+		_disp_boost = vehicle.drivetrain.turbo_boost_bar if vehicle.drivetrain != null else -0.5
+		_disp_fuel = clampf(vehicle.drivetrain.fuel_l / maxf(vehicle.config.fuel_capacity_l, 1.0), 0.0, 1.0) if vehicle.drivetrain != null else 0.70
+	else:
+		_disp_rpm = 850.0
+		_disp_speed = 0.0
+		_disp_boost = -0.5
+		_disp_fuel = 0.70
 
 
 func update_telemetry(tel: Dictionary) -> void:

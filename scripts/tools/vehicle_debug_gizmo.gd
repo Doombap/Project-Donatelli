@@ -34,6 +34,7 @@ func _ready() -> void:
 	_mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mesh_inst.top_level = true
 	add_child(_mesh_inst)
+	set_process(enabled)
 
 
 func set_vehicle(vehicle: VehicleController) -> void:
@@ -44,6 +45,7 @@ func set_vehicle(vehicle: VehicleController) -> void:
 
 func set_enabled(on: bool) -> void:
 	enabled = on
+	set_process(enabled)
 	if not enabled and _mesh != null:
 		_mesh.clear_surfaces()
 
@@ -54,10 +56,10 @@ func toggle() -> bool:
 
 
 func _process(_dt: float) -> void:
-	if _mesh == null:
+	if not enabled or _mesh == null:
 		return
 	_mesh.clear_surfaces()
-	if not enabled or _vehicle == null or not is_instance_valid(_vehicle):
+	if _vehicle == null or not is_instance_valid(_vehicle):
 		return
 
 	_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
@@ -65,13 +67,14 @@ func _process(_dt: float) -> void:
 	for w in _vehicle.wheels:
 		if not is_instance_valid(w):
 			continue
-		var origin := w.contact_point if w.is_grounded else w.global_position
+		var w_xf := w.get_global_transform_interpolated()
+		var origin := w.contact_point if w.is_grounded else w_xf.origin
 		if w.is_grounded and w.normal_load > 5.0:
 			var fz_len := clampf(w.normal_load / 4000.0, 0.05, 2.8)
 			var fz_col := Color(0.95, 0.25, 0.25, 0.95) if (w.compression / maxf(w.max_travel, 0.01)) >= 0.96 else Color(0.25, 0.95, 0.42, 0.95)
 			_draw_arrow(origin, origin + w.contact_normal * fz_len, fz_col)
 
-			var wb := w.global_transform.basis.rotated(Vector3.UP, w.steer_angle)
+			var wb := w_xf.basis.rotated(w_xf.basis.y, w.steer_angle)
 			var fwd := (-wb.z - w.contact_normal * (-wb.z).dot(w.contact_normal)).normalized()
 			var right := (wb.x - w.contact_normal * wb.x.dot(w.contact_normal)).normalized()
 
@@ -86,8 +89,9 @@ func _process(_dt: float) -> void:
 				_draw_arrow(origin + Vector3(0.0, 0.08, 0.0), origin + Vector3(0.0, 0.08, 0.0) + right * fy_len, Color(0.15, 0.88, 0.98, 0.95))
 
 	# Roof-level velocity vs heading vectors
-	var roof := _vehicle.global_position + _vehicle.global_transform.basis.y * 1.65
-	var heading := -_vehicle.global_transform.basis.z
+	var v_xf := _vehicle.get_global_transform_interpolated()
+	var roof := v_xf.origin + v_xf.basis.y * 1.65
+	var heading := -v_xf.basis.z
 	_draw_arrow(roof, roof + heading * 2.2, Color(0.98, 0.98, 0.98, 0.90))
 	if _vehicle.linear_velocity.length() > 1.0:
 		var vel_len := clampf(_vehicle.linear_velocity.length() * 0.14, 0.6, 5.0)

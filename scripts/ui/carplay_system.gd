@@ -14,6 +14,7 @@ const CarPlayScreenUIScript := preload("res://scripts/ui/carplay_screen_ui.gd")
 const CabinRadialMenuScript := preload("res://scripts/ui/cabin_radial_menu.gd")
 const CARPLAY_GLB_PATH := "res://assets/props/carplay_unit.glb"
 const MOUNT_CFG_PATH := "res://data/carplay_mounts.json"
+const USER_MOUNT_CFG_PATH := "user://carplay_mounts.json"
 const CAPTURE_W := 1280
 const CAPTURE_H := 720
 const CAPTURE_FPS := 30
@@ -133,7 +134,7 @@ func _ready() -> void:
 	_radial_menu.command_selected.connect(exec_cabin_command)
 	_radial_menu.radial_state_changed.connect(func(is_open: bool):
 		if _active_vehicle != null and is_instance_valid(_active_vehicle) and _active_vehicle.camera_rig != null:
-			_active_vehicle.camera_rig.set("camera_locked", is_open)
+			_active_vehicle.camera_rig.set("camera_locked", is_open or _mount_editor_open)
 	)
 	_on_refresh_windows()
 
@@ -226,32 +227,37 @@ func _get_default_mount(cfg: VehicleConfig) -> Dictionary:
 
 func _load_saved_mount(vid_id: String, def_m: Dictionary) -> Dictionary:
 	var out: Dictionary = def_m.duplicate()
-	if vid_id == "" or not FileAccess.file_exists(MOUNT_CFG_PATH):
+	if vid_id == "":
 		return out
-	var txt := FileAccess.get_file_as_string(MOUNT_CFG_PATH)
-	var parsed = JSON.parse_string(txt)
-	if typeof(parsed) != TYPE_DICTIONARY or not (parsed as Dictionary).has(vid_id):
-		return out
-	var d: Dictionary = (parsed as Dictionary)[vid_id]
-	out["frameless"] = bool(d.get("frameless", out["frameless"]))
-	var p: Array = d.get("pos", [])
-	var r: Array = d.get("rot", [])
-	var s: Array = d.get("scale", [])
-	if p.size() == 3:
-		out["pos"] = Vector3(float(p[0]), float(p[1]), float(p[2]))
-	if r.size() == 3:
-		out["rot"] = Vector3(float(r[0]), float(r[1]), float(r[2]))
-	if s.size() == 3:
-		out["scale"] = Vector3(float(s[0]), float(s[1]), float(s[2]))
+	for cfg_path: String in [USER_MOUNT_CFG_PATH, MOUNT_CFG_PATH]:
+		if not FileAccess.file_exists(cfg_path):
+			continue
+		var txt := FileAccess.get_file_as_string(cfg_path)
+		var parsed = JSON.parse_string(txt)
+		if typeof(parsed) == TYPE_DICTIONARY and (parsed as Dictionary).has(vid_id):
+			var d: Dictionary = (parsed as Dictionary)[vid_id]
+			out["frameless"] = bool(d.get("frameless", out["frameless"]))
+			var p: Array = d.get("pos", [])
+			var r: Array = d.get("rot", [])
+			var s: Array = d.get("scale", [])
+			if p.size() == 3:
+				out["pos"] = Vector3(float(p[0]), float(p[1]), float(p[2]))
+			if r.size() == 3:
+				out["rot"] = Vector3(float(r[0]), float(r[1]), float(r[2]))
+			if s.size() == 3:
+				out["scale"] = Vector3(float(s[0]), float(s[1]), float(s[2]))
+			return out
 	return out
 
 
 func _save_mount(vid_id: String, m: Dictionary) -> void:
 	var all_data: Dictionary = {}
-	if FileAccess.file_exists(MOUNT_CFG_PATH):
-		var parsed = JSON.parse_string(FileAccess.get_file_as_string(MOUNT_CFG_PATH))
-		if typeof(parsed) == TYPE_DICTIONARY:
-			all_data = parsed
+	for src_path: String in [MOUNT_CFG_PATH, USER_MOUNT_CFG_PATH]:
+		if FileAccess.file_exists(src_path):
+			var parsed = JSON.parse_string(FileAccess.get_file_as_string(src_path))
+			if typeof(parsed) == TYPE_DICTIONARY:
+				for k in (parsed as Dictionary).keys():
+					all_data[k] = (parsed as Dictionary)[k]
 	var p: Vector3 = m["pos"]
 	var r: Vector3 = m["rot"]
 	var s: Vector3 = m["scale"]
@@ -261,35 +267,79 @@ func _save_mount(vid_id: String, m: Dictionary) -> void:
 		"rot": [snappedf(r.x, 0.1), snappedf(r.y, 0.1), snappedf(r.z, 0.1)],
 		"scale": [snappedf(s.x, 0.01), snappedf(s.y, 0.01), snappedf(s.z, 0.01)],
 	}
-	var f := FileAccess.open(MOUNT_CFG_PATH, FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(all_data, "  "))
-		f.close()
-
-
-func _delete_saved_mount(vid_id: String) -> void:
-	if not FileAccess.file_exists(MOUNT_CFG_PATH):
-		return
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(MOUNT_CFG_PATH))
-	if typeof(parsed) == TYPE_DICTIONARY and (parsed as Dictionary).has(vid_id):
-		(parsed as Dictionary).erase(vid_id)
+	var payload := JSON.stringify(all_data, "  ")
+	# Always save to writable user:// so exported builds persist cleanly
+	var uf := FileAccess.open(USER_MOUNT_CFG_PATH, FileAccess.WRITE)
+	if uf != null:
+		uf.store_string(payload)
+		uf.close()
+	# In editor/dev builds, also update res://data/carplay_mounts.json if writable
+	if OS.has_feature("editor"):
 		var f := FileAccess.open(MOUNT_CFG_PATH, FileAccess.WRITE)
 		if f != null:
-			f.store_string(JSON.stringify(parsed, "  "))
+			f.store_string(payload)
 			f.close()
 
 
+func _delete_saved_mount(vid_id: String) -> void:
+	for cfg_path: String in [USER_MOUNT_CFG_PATH, MOUNT_CFG_PATH]:
+		if cfg_path == MOUNT_CFG_PATH and not OS.has_feature("editor"):
+			continue
+		if not FileAccess.file_exists(cfg_path):
+			continue
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(cfg_path))
+		if typeof(parsed) == TYPE_DICTIONARY and (parsed as Dictionary).has(vid_id):
+			(parsed as Dictionary).erase(vid_id)
+			var f := FileAccess.open(cfg_path, FileAccess.WRITE)
+			if f != null:
+				f.store_string(JSON.stringify(parsed, "  "))
+				f.close()
+
+
+func is_ui_modal_open() -> bool:
+	return floating_open or _mount_editor_open
+
+
+func _sync_parent_mouse_mode() -> void:
+	var p := get_parent()
+	if p != null and p.has_method("sync_mouse_mode"):
+		p.sync_mouse_mode()
+	elif DisplayServer.get_name() != "headless":
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE if is_ui_modal_open() else Input.MOUSE_MODE_CAPTURED)
+
+
+func _on_vehicle_state_changed() -> void:
+	if _active_vehicle != null and is_instance_valid(_active_vehicle):
+		_push_tuning_context(_active_vehicle)
+
+
 func set_active_vehicle(vehicle: VehicleController) -> void:
+	# Close mount editor cleanly BEFORE changing _active_vehicle so it never restores an exited car's camera
+	if _mount_editor_open:
+		set_mount_editor_open(false, vehicle != null and is_instance_valid(vehicle))
+	if _active_vehicle != null and is_instance_valid(_active_vehicle):
+		if _active_vehicle.has_signal("state_changed") and _active_vehicle.is_connected("state_changed", _on_vehicle_state_changed):
+			_active_vehicle.disconnect("state_changed", _on_vehicle_state_changed)
+
 	_active_vehicle = vehicle
 	_in_vehicle = (vehicle != null and is_instance_valid(vehicle))
+	_tel_accum = 0.0
+	if _screen_ui != null and _screen_ui.has_method("reset_vehicle_session"):
+		_screen_ui.reset_vehicle_session()
+
 	if _in_vehicle:
+		_is_cockpit = (vehicle.camera_rig.get_mode_name() == "COCKPIT") if vehicle.camera_rig != null else true
+		if vehicle.has_signal("state_changed") and not vehicle.is_connected("state_changed", _on_vehicle_state_changed):
+			vehicle.connect("state_changed", _on_vehicle_state_changed)
 		mount_on_vehicle(vehicle)
 		_push_tuning_context(vehicle)
 		_sync_responsive_viewport_for_active()
+		if _radial_menu != null and vehicle.input_mgr != null and _radial_menu.has_method("set_preferred_pad_id"):
+			_radial_menu.set_preferred_pad_id(vehicle.input_mgr.active_device_id)
 	else:
+		_is_cockpit = false
 		# Never allow CarPlay floating window or placement editor to remain open on foot
 		set_float_mode(FloatMode.CLOSED)
-		set_mount_editor_open(false)
 	if _radial_menu != null:
 		_radial_menu.call(&"set_in_vehicle", _in_vehicle)
 	_sync_power_state()
@@ -347,12 +397,22 @@ func _on_tuning_changed(key: String, value: float) -> void:
 	match key:
 		"abs_enabled":
 			_active_vehicle.abs_enabled = (value > 0.5)
+			if _active_vehicle.has_signal("state_changed"):
+				_active_vehicle.emit_signal("state_changed")
 		"tcs_enabled":
 			_active_vehicle.tcs_enabled = (value > 0.5)
+			if _active_vehicle.has_signal("state_changed"):
+				_active_vehicle.emit_signal("state_changed")
 		"esc_enabled":
 			_active_vehicle.esc_enabled = (value > 0.5)
+			if _active_vehicle.has_signal("state_changed"):
+				_active_vehicle.emit_signal("state_changed")
 		"speed_steer_enabled":
-			_active_vehicle.speed_steer_enabled = (value > 0.5)
+			var ss_on := (value > 0.5)
+			_active_vehicle.speed_steer_enabled = ss_on
+			if not ss_on and _active_vehicle.input_mgr != null:
+				_active_vehicle.input_mgr.use_custom_speed_curve = false
+				_active_vehicle.input_mgr.save_config()
 		"steer_sensitivity":
 			if _active_vehicle.input_mgr != null:
 				_active_vehicle.input_mgr.steer_sensitivity = clampf(value, 0.40, 1.60)
@@ -366,8 +426,11 @@ func _on_tuning_changed(key: String, value: float) -> void:
 			if _active_vehicle.input_mgr != null:
 				var idx := int(key.substr(9))
 				_active_vehicle.input_mgr.set_speed_steer_curve_point(idx, value)
+				var was_off := not _active_vehicle.speed_steer_enabled
 				_active_vehicle.speed_steer_enabled = true
 				_active_vehicle.input_mgr.save_config()
+				if was_off:
+					_push_tuning_context(_active_vehicle)
 		"dccd_lock":
 			cfg.center_dccd_lock = clampf(value, 0.0, 1.0)
 		"max_boost_bar":
@@ -432,13 +495,13 @@ func set_float_mode(new_mode: FloatMode) -> void:
 			_apply_float_layout(new_mode)
 
 	if floating_open:
-		if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
-			_prev_mouse_mode = Input.MOUSE_MODE_CAPTURED
-		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		_on_refresh_windows()
-	else:
-		if Input.get_mouse_mode() == Input.MOUSE_MODE_VISIBLE and _prev_mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	elif _screen_ui != null and _screen_ui.has_method("reset_vehicle_session"):
+		_screen_ui._swipe_active = false
+		_screen_ui._music_seeking = false
+		if _screen_ui._set_curve_graph != null:
+			_screen_ui._set_curve_graph._drag_idx = -1
+	_sync_parent_mouse_mode()
 	_sync_responsive_viewport_for_active()
 	_sync_power_state()
 
@@ -499,31 +562,43 @@ func exec_cabin_command(cmd: String) -> void:
 				toggle_floating()
 		"camera_cycle":
 			if _active_vehicle != null and is_instance_valid(_active_vehicle):
-				if _active_vehicle.has_method("cycle_camera"):
-					_active_vehicle.call("cycle_camera")
+				if _active_vehicle.has_method("toggle_camera_mode"):
+					_active_vehicle.toggle_camera_mode()
 				elif _active_vehicle.camera_rig and _active_vehicle.camera_rig.has_method("cycle_mode"):
 					_active_vehicle.camera_rig.cycle_mode()
 		"abs_toggle":
 			if _active_vehicle != null and is_instance_valid(_active_vehicle):
 				_active_vehicle.abs_enabled = not _active_vehicle.abs_enabled
-				_push_tuning_context(_active_vehicle)
+				if _active_vehicle.has_signal("state_changed"):
+					_active_vehicle.emit_signal("state_changed")
+				else:
+					_push_tuning_context(_active_vehicle)
 		"tcs_toggle":
 			if _active_vehicle != null and is_instance_valid(_active_vehicle):
 				_active_vehicle.tcs_enabled = not _active_vehicle.tcs_enabled
-				_push_tuning_context(_active_vehicle)
+				if _active_vehicle.has_signal("state_changed"):
+					_active_vehicle.emit_signal("state_changed")
+				else:
+					_push_tuning_context(_active_vehicle)
 		"esc_toggle":
 			if _active_vehicle != null and is_instance_valid(_active_vehicle):
 				_active_vehicle.esc_enabled = not _active_vehicle.esc_enabled
-				_push_tuning_context(_active_vehicle)
+				if _active_vehicle.has_signal("state_changed"):
+					_active_vehicle.emit_signal("state_changed")
+				else:
+					_push_tuning_context(_active_vehicle)
 		"speed_steer_toggle":
 			if _active_vehicle != null and is_instance_valid(_active_vehicle):
 				_active_vehicle.speed_steer_enabled = not _active_vehicle.speed_steer_enabled
+				if not _active_vehicle.speed_steer_enabled and _active_vehicle.input_mgr != null:
+					_active_vehicle.input_mgr.use_custom_speed_curve = false
 				_push_tuning_context(_active_vehicle)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		var kc := (event as InputEventKey).physical_keycode if (event as InputEventKey).physical_keycode != 0 else (event as InputEventKey).keycode
+		var ke := event as InputEventKey
+		var kc := ke.physical_keycode if ke.physical_keycode != 0 else ke.keycode
 		if kc == KEY_F7:
 			exec_cabin_command("carplay_toggle")
 			if _in_vehicle:
@@ -537,12 +612,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif kc == KEY_ESCAPE and floating_open:
 			set_floating_open(false)
 			get_viewport().set_input_as_handled()
-		elif kc == KEY_MEDIAPLAY or (kc == KEY_K and _in_vehicle):
+		elif kc == KEY_MEDIAPLAY or (ke.alt_pressed and kc == KEY_K and _in_vehicle):
 			exec_cabin_command("media_play_pause")
-		elif kc == KEY_MEDIANEXT or (kc == KEY_L and _in_vehicle):
+			get_viewport().set_input_as_handled()
+		elif kc == KEY_MEDIANEXT or (ke.alt_pressed and kc == KEY_L and _in_vehicle):
 			exec_cabin_command("media_next")
-		elif kc == KEY_MEDIAPREVIOUS or (kc == KEY_J and _in_vehicle):
+			get_viewport().set_input_as_handled()
+		elif kc == KEY_MEDIAPREVIOUS or (ke.alt_pressed and kc == KEY_J and _in_vehicle):
 			exec_cabin_command("media_prev")
+			get_viewport().set_input_as_handled()
 	if _mount_editor_open and _editor_cam != null:
 		if event is InputEventMouseButton:
 			var mb := event as InputEventMouseButton
@@ -676,7 +754,7 @@ func _build_floating_overlay() -> void:
 	var top_zone := Control.new()
 	top_zone.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top_zone.offset_bottom = 28.0
-	top_zone.mouse_filter = Control.MOUSE_FILTER_PASS
+	top_zone.mouse_filter = Control.MOUSE_FILTER_STOP
 	top_zone.mouse_default_cursor_shape = Control.CURSOR_MOVE
 	top_zone.gui_input.connect(_on_header_gui_input)
 	disp_wrap.add_child(top_zone)
@@ -727,9 +805,12 @@ func _on_resize_gui_input(event: InputEvent) -> void:
 			_resizing = false
 	elif event is InputEventMouseMotion and _resizing:
 		var delta := get_viewport().get_mouse_position() - _resize_start_mouse
+		var vp_size := get_viewport().get_visible_rect().size
 		var aspect := _get_active_aspect()
 		var bezel2 := 20.0
-		var inner_w := clampf((_resize_start_size.x - bezel2) + delta.x, 360.0, 1260.0)
+		var max_w_from_h := maxf((vp_size.y - _floating_panel.position.y - bezel2 - 16.0) * aspect, 360.0)
+		var max_w := minf(minf(1260.0, vp_size.x - _floating_panel.position.x - bezel2 - 16.0), max_w_from_h)
+		var inner_w := clampf((_resize_start_size.x - bezel2) + delta.x, 360.0, maxf(max_w, 360.0))
 		var inner_h := inner_w / aspect
 		_floating_panel.size = Vector2(inner_w + bezel2, inner_h + bezel2)
 		if float_mode == FloatMode.LEFT_FLOAT:
@@ -811,6 +892,9 @@ func _on_stop_capture() -> void:
 func _exit_tree() -> void:
 	if _bridge_available and _bridge != null and is_instance_valid(_bridge):
 		_bridge.call(&"stop_capture")
+	if _editor_cam != null and is_instance_valid(_editor_cam):
+		_editor_cam.queue_free()
+		_editor_cam = null
 
 
 # ==============================================================================
@@ -981,25 +1065,24 @@ func _build_mount_editor() -> void:
 	vb.add_child(_mount_status_lbl)
 
 
-func set_mount_editor_open(open: bool) -> void:
-	_mount_editor_open = open and _in_vehicle
+func set_mount_editor_open(open: bool, restore_prev_cam: bool = true) -> void:
+	var target_open := open and _in_vehicle
+	if target_open == _mount_editor_open:
+		return
+	_mount_editor_open = target_open
 	if _mount_editor_panel:
 		_mount_editor_panel.visible = _mount_editor_open
 	if _active_vehicle != null and is_instance_valid(_active_vehicle) and _active_vehicle.camera_rig != null:
 		_active_vehicle.camera_rig.set("camera_locked", _mount_editor_open)
 	if _mount_editor_open:
 		_refresh_mount_editor_ui()
-		if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
-			_prev_mouse_mode = Input.MOUSE_MODE_CAPTURED
-		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-		_enable_editor_freecam(true)
+		_enable_editor_freecam(true, true)
 	else:
-		_enable_editor_freecam(false)
-		if not floating_open and Input.get_mouse_mode() == Input.MOUSE_MODE_VISIBLE and _prev_mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+		_enable_editor_freecam(false, restore_prev_cam)
+	_sync_parent_mouse_mode()
 
 
-func _enable_editor_freecam(enable: bool) -> void:
+func _enable_editor_freecam(enable: bool, restore_prev_cam: bool = true) -> void:
 	_editor_cam_rmb = false
 	if enable and _active_vehicle != null and is_instance_valid(_active_vehicle):
 		_prev_cam = get_viewport().get_camera_3d()
@@ -1026,14 +1109,14 @@ func _enable_editor_freecam(enable: bool) -> void:
 		_active_vehicle.input_brake = 0.0
 		_active_vehicle.input_steer = 0.0
 	else:
-		if _active_vehicle != null and is_instance_valid(_active_vehicle) and _prev_vehicle_controlled:
+		if _active_vehicle != null and is_instance_valid(_active_vehicle) and _prev_vehicle_controlled and restore_prev_cam:
 			_active_vehicle.is_player_controlled = true
 		_prev_vehicle_controlled = false
 		if _editor_cam != null and is_instance_valid(_editor_cam):
 			_editor_cam.current = false
 			if _editor_cam.get_parent() != null:
 				_editor_cam.get_parent().remove_child(_editor_cam)
-		if _prev_cam != null and is_instance_valid(_prev_cam):
+		if restore_prev_cam and _prev_cam != null and is_instance_valid(_prev_cam):
 			_prev_cam.current = true
 		_prev_cam = null
 

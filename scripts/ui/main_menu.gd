@@ -40,20 +40,20 @@ const CARS: Array[Dictionary] = [
 	},
 	{
 		"id": "supra",
-		"name": "2023 Toyota GR Supra 3.0",
-		"sub": "RWD · B58 Turbo · 382 HP · LSD",
+		"name": "2025 Toyota GR Supra 3.0 (ADRO)",
+		"sub": "RWD · B58 Turbo · 382 HP · Active LSD",
 		"tag": "RWD",
 	},
 	{
 		"id": "civic",
-		"name": "1997 Honda Civic Type R (EK9)",
+		"name": "2000 Honda Civic Type R (EK9)",
 		"sub": "FWD · B16B VTEC · 185 HP · Helical LSD",
 		"tag": "FWD",
 	},
 	{
 		"id": "tucson",
 		"name": "2025 Hyundai Tucson Plug-in Hybrid",
-		"sub": "AWD · 1.6T PHEV · 268 HP · 6AT",
+		"sub": "AWD · 1.6T PHEV · 282 HP · 6AT",
 		"tag": "SUV",
 	},
 ]
@@ -79,8 +79,11 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_build_ui()
 	_refresh_selection_styles()
-	if NetworkManager != null and not NetworkManager.status_changed.is_connected(_on_net_status):
-		NetworkManager.status_changed.connect(_on_net_status)
+	if NetworkManager != null:
+		if not NetworkManager.status_changed.is_connected(_on_net_status):
+			NetworkManager.status_changed.connect(_on_net_status)
+		if NetworkManager.is_online() and _status_lbl != null:
+			_status_lbl.text = NetworkManager.get_status_text()
 
 
 func _build_ui() -> void:
@@ -321,11 +324,15 @@ func _style_flat_btn(btn: Button, bg: Color, border: Color) -> void:
 
 
 func _on_start_pressed() -> void:
-	var target_path: String = str(MAPS[_selected_map_idx]["path"])
+	var m_info: Dictionary = MAPS[_selected_map_idx]
+	var target_path: String = str(m_info["path"])
 	var car_id: String = str(CARS[_selected_car_idx]["id"])
 	if NetworkManager != null:
-		NetworkManager.pending_auto_enter_car = car_id
-		NetworkManager.update_local_car_preset(car_id)
+		if str(m_info["tag"]) != "DEV":
+			NetworkManager.pending_auto_enter_car = car_id
+			NetworkManager.update_local_car_preset(car_id)
+		else:
+			NetworkManager.pending_auto_enter_car = ""
 	get_tree().change_scene_to_file(target_path)
 
 

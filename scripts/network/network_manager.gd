@@ -75,10 +75,23 @@ func init_steam() -> String:
 
 
 func is_online() -> bool:
-	return multiplayer.multiplayer_peer != null and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer)
+	return (
+		multiplayer.multiplayer_peer != null
+		and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer)
+		and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+	)
+
+
+func get_status_text() -> String:
+	if not is_online():
+		return "OFFLINE SOLO | Press [ESC] for Steam / LAN Multiplayer"
+	var role := "HOST" if multiplayer.is_server() else "CLIENT"
+	var transport := "STEAM" if current_lobby_id != 0 else "ENet"
+	return "ONLINE %s (%s) | Players: %d/%d" % [role, transport, maxi(peers.size(), 1), MAX_PLAYERS]
 
 
 func host_steam_lobby() -> String:
+	disconnect_session()
 	if not steam_available:
 		var res := init_steam()
 		if res != "OK":
@@ -89,6 +102,9 @@ func host_steam_lobby() -> String:
 
 
 func join_steam_lobby(lobby_id: int) -> String:
+	if lobby_id <= 0:
+		return "Invalid Steam Lobby ID."
+	disconnect_session()
 	if not steam_available:
 		var res := init_steam()
 		if res != "OK":
@@ -110,7 +126,10 @@ func _on_steam_lobby_created(connect_status: int, lobby_id: int) -> void:
 	if peer == null:
 		status_changed.emit("SteamMultiplayerPeer unavailable.")
 		return
-	peer.call("create_host", 0)
+	var err: int = int(peer.call("create_host", 0))
+	if err != OK:
+		status_changed.emit("SteamMultiplayerPeer host failed (err %d)." % err)
+		return
 	multiplayer.multiplayer_peer = peer
 	_register_local_peer()
 	status_changed.emit("STEAM HOST | Lobby ID: %d | Players: 1/%d" % [lobby_id, MAX_PLAYERS])
@@ -123,14 +142,17 @@ func _on_steam_lobby_joined(lobby_id: int, _perms: int, _locked: bool, response:
 	current_lobby_id = lobby_id
 	var host_steam_id: int = int(_steam_singleton.call("getLobbyOwner", lobby_id))
 	var my_steam_id: int = int(_steam_singleton.call("getSteamID"))
-	if host_steam_id == my_steam_id:
+	if host_steam_id == 0 or host_steam_id == my_steam_id:
 		return
 
 	var peer = ClassDB.instantiate("SteamMultiplayerPeer")
 	if peer == null:
 		status_changed.emit("SteamMultiplayerPeer unavailable.")
 		return
-	peer.call("create_client", host_steam_id, 0)
+	var err: int = int(peer.call("create_client", host_steam_id, 0))
+	if err != OK:
+		status_changed.emit("SteamMultiplayerPeer client failed (err %d)." % err)
+		return
 	multiplayer.multiplayer_peer = peer
 	status_changed.emit("STEAM CLIENT | Joined Lobby %d" % lobby_id)
 
@@ -175,7 +197,7 @@ func disconnect_session() -> void:
 	if steam_available and current_lobby_id != 0:
 		_steam_singleton.call("leaveLobby", current_lobby_id)
 		current_lobby_id = 0
-	if is_online():
+	if multiplayer.multiplayer_peer != null and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	for pid in peers.keys():
@@ -235,14 +257,17 @@ func _emit_roster_status() -> void:
 @rpc("any_peer", "reliable")
 func _rpc_register_peer(player_name: String, car_preset: String) -> void:
 	var sender := multiplayer.get_remote_sender_id()
-	var info := {"name": player_name, "car_preset": car_preset}
+	if sender <= 0 or sender == multiplayer.get_unique_id():
+		return
+	var safe_preset := car_preset if VehicleConfig.PRESET_PATHS.has(car_preset) else "civic"
+	var info := {"name": player_name.substr(0, 32), "car_preset": safe_preset}
 	peers[sender] = info
 	peer_joined_game.emit(sender, info)
 	_emit_roster_status()
 
 
 func broadcast_vehicle_state(vehicle_id: int, state: Dictionary) -> void:
-	if not is_online():
+	if not is_online() or multiplayer.get_peers().is_empty():
 		return
 	_rpc_receive_vehicle_state.rpc(vehicle_id, state)
 
@@ -250,6 +275,8 @@ func broadcast_vehicle_state(vehicle_id: int, state: Dictionary) -> void:
 @rpc("any_peer", "unreliable_ordered")
 func _rpc_receive_vehicle_state(vehicle_id: int, state: Dictionary) -> void:
 	var sender := multiplayer.get_remote_sender_id()
-	if sender == multiplayer.get_unique_id():
+	if sender <= 0 or sender == multiplayer.get_unique_id():
+		return
+	if typeof(state) != TYPE_DICTIONARY or not state.has("p") or not state.has("q") or not state.has("lv"):
 		return
 	vehicle_state_received.emit(sender, vehicle_id, state)

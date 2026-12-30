@@ -33,6 +33,8 @@ var _prev_hb_active: bool = false
 var _last_timeline_s: float = -10.0
 var _timeline: Array[String] = []
 var _stats: Dictionary = {}
+var _pending_tasks: Array[int] = []
+var _pending_shift_quality: String = ""
 
 
 func set_vehicle(vehicle: VehicleController) -> void:
@@ -87,6 +89,7 @@ func start_recording() -> void:
 	_prev_yaw_rate = 0.0
 	_prev_hb_active = false
 	_last_timeline_s = -10.0
+	_pending_shift_quality = ""
 	_timeline.clear()
 	_stats = {
 		"car": str(_vehicle.config.display_name) if _vehicle.config else preset_id,
@@ -130,8 +133,10 @@ func start_recording() -> void:
 
 func stop_recording() -> void:
 	if not is_recording:
+		_wait_pending_tasks()
 		return
 	is_recording = false
+	_wait_pending_tasks()
 	var saved := ProjectSettings.globalize_path(current_session_dir)
 	if _file != null:
 		_file.flush()
@@ -139,6 +144,22 @@ func stop_recording() -> void:
 		_file = null
 	_write_summary()
 	recording_changed.emit(false, saved)
+
+
+func _wait_pending_tasks() -> void:
+	for tid in _pending_tasks:
+		WorkerThreadPool.wait_for_task_completion(tid)
+	_pending_tasks.clear()
+
+
+func _prune_completed_tasks() -> void:
+	var still_running: Array[int] = []
+	for tid in _pending_tasks:
+		if WorkerThreadPool.is_task_completed(tid):
+			WorkerThreadPool.wait_for_task_completion(tid)
+		else:
+			still_running.append(tid)
+	_pending_tasks = still_running
 
 
 func _write_summary() -> void:
@@ -200,13 +221,14 @@ func _exit_tree() -> void:
 
 
 func _cleanup_old_sessions() -> void:
+	_wait_pending_tasks()
 	var dir := DirAccess.open(LOG_DIR)
 	if dir == null:
 		return
 	dir.list_dir_begin()
 	var entry := dir.get_next()
 	while entry != "":
-		if entry != "." and entry != "..":
+		if entry != "." and entry != ".." and entry != "live_snapshots":
 			var full := "%s/%s" % [LOG_DIR, entry]
 			if dir.current_is_dir():
 				_remove_dir_recursive(full)
@@ -263,12 +285,14 @@ func _capture_frame(reason: String) -> void:
 	var fname := "f%04d_%06.2fs_%s.jpg" % [frame_count, _elapsed, reason]
 	_last_frame_name = fname
 	var abs_path := ProjectSettings.globalize_path("%s/%s" % [current_session_dir, fname])
-	WorkerThreadPool.add_task(func() -> void:
+	_prune_completed_tasks()
+	var tid := WorkerThreadPool.add_task(func() -> void:
 		if img.get_width() > 960:
 			var aspect := float(img.get_height()) / maxf(float(img.get_width()), 1.0)
 			img.resize(960, int(round(960.0 * aspect)), Image.INTERPOLATE_BILINEAR)
 		img.save_jpg(abs_path, 0.82)
 	)
+	_pending_tasks.append(tid)
 
 
 func _log_timeline(tag: String, spd: float, slip_deg: float, yaw_r: float, yaw_a: float, caster_deg: float, hb_st: float, us_deg: float) -> void:
@@ -283,17 +307,22 @@ func _log_timeline(tag: String, spd: float, slip_deg: float, yaw_r: float, yaw_a
 
 
 func _physics_process(dt: float) -> void:
-	if not is_recording or _file == null or _vehicle == null or not is_instance_valid(_vehicle):
+	if not is_recording:
+		return
+	if _file == null or _vehicle == null or not is_instance_valid(_vehicle):
+		stop_recording()
 		return
 	_elapsed += dt
-	if _pending_event_reason == "" and _event_cd <= 0.0 and _vehicle.drivetrain != null:
-		if _vehicle.drivetrain.shift_finish_event:
+	if _vehicle.drivetrain != null and _vehicle.drivetrain.shift_finish_event:
+		if _pending_event_reason == "" and _event_cd <= 0.0:
 			_pending_event_reason = "shift"
+		if _vehicle.drivetrain.last_shift_quality != "":
+			_pending_shift_quality = _vehicle.drivetrain.last_shift_quality
 	_accum += dt
-	if _accum < SAMPLE_INTERVAL:
+	if _accum < SAMPLE_INTERVAL - 0.0005:
 		return
 	var sample_dt := _accum
-	_accum = 0.0
+	_accum = maxf(0.0, _accum - SAMPLE_INTERVAL)
 
 	var tel := _vehicle.get_telemetry()
 	var ws: Array = tel.get("wheels", [])
@@ -534,10 +563,10 @@ func _physics_process(dt: float) -> void:
 		_stats["hb_rows"] = int(_stats["hb_rows"]) + 1
 	if _vehicle.drivetrain != null and _vehicle.drivetrain.clutch_kick_boost > 0.05:
 		_stats["kick_rows"] = int(_stats["kick_rows"]) + 1
-	var sq := str(tel.get("shift_quality", ""))
-	if sq != "" and _vehicle.drivetrain != null and _vehicle.drivetrain.shift_finish_event:
+	if _pending_shift_quality != "":
 		var sh: Dictionary = _stats["shifts"]
-		sh[sq] = int(sh.get(sq, 0)) + 1
+		sh[_pending_shift_quality] = int(sh.get(_pending_shift_quality, 0)) + 1
+		_pending_shift_quality = ""
 	var any_bottom := false
 	for wi in range(4):
 		var wd: Dictionary = ws[wi]

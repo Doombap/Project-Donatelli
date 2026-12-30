@@ -3,7 +3,7 @@ extends SceneTree
 ## Headless CLI Entrypoint for the Virtual Test-Driving & Debug Suite.
 ## Usage:
 ##   Godot --headless --path <project> -s res://scripts/tools/run_virtual_tests.gd -- \
-##     --car=all|civic|supra|impreza \
+##     --car=all|civic|supra|impreza|tucson \
 ##     --test=all|skidpad|step_steer|sine_sweep|slalom|lane_change|braking|acceleration|straight_stability \
 ##     --tag=baseline \
 ##     --override="tire_base_grip=0.92,arb_rear_ratio=0.42" \
@@ -67,7 +67,7 @@ func _run() -> void:
 
 	var cars: Array[String] = []
 	if _car_arg == "all":
-		cars = ["civic", "supra", "impreza"]
+		cars = ["civic", "supra", "impreza", "tucson"]
 	else:
 		for c in _car_arg.split(",", false):
 			cars.append(c.strip_edges())

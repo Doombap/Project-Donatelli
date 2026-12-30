@@ -4,7 +4,7 @@ extends Node3D
 ## Phase 2 Speed Sensation Camera Rig (no motion blur):
 ## - Dynamic non-linear FOV (65 deg -> 80 deg + acceleration kick)
 ## - Spring-damper G-force head movement
-## - 5 Camera Modes ([C] / Xbox View / D-Pad Up / R3):
+## - 5 Camera Modes ([C] / Xbox View / R3):
 ##   1. COCKPIT (First-Person Interior)
 ##   2. CHASE_NEAR (Exterior Close Follow)
 ##   3. CHASE_FAR (Exterior Wide Follow)
@@ -36,7 +36,6 @@ var _orbit_yaw: float = 0.55
 var _orbit_pitch: float = 0.24
 var _chase_yaw_offset: float = 0.0
 var _zoomed: bool = false
-var _chase_world_pos: Vector3 = Vector3.ZERO
 var _chase_world_yaw: float = 0.0
 var _chase_initialized: bool = false
 
@@ -74,11 +73,21 @@ func setup(vehicle: VehicleController, cfg: VehicleConfig) -> void:
 	set_active(false)
 
 
+func sync_config(cfg: VehicleConfig) -> void:
+	if cfg != null:
+		_config = cfg
+
+
 func set_active(active: bool) -> void:
 	_active = active
 	if not active:
 		_zoomed = false
 		camera_locked = false
+		_head_offset = Vector3.ZERO
+		_head_vel = Vector3.ZERO
+		_head_roll = 0.0
+		_chase_yaw_offset = 0.0
+		_chase_initialized = false
 	if camera:
 		camera.current = active
 		_update_cull_mask()
@@ -88,6 +97,10 @@ func cycle_mode() -> void:
 	mode = ((mode + 1) % 5) as CamMode
 	_look_yaw = 0.0
 	_look_pitch = 0.0
+	_head_offset = Vector3.ZERO
+	_head_vel = Vector3.ZERO
+	_head_roll = 0.0
+	_chase_yaw_offset = 0.0
 	_chase_initialized = false
 	_update_cull_mask()
 
@@ -97,6 +110,9 @@ func _update_cull_mask() -> void:
 		return
 	var is_exterior := (mode == CamMode.CHASE_NEAR or mode == CamMode.CHASE_FAR or mode == CamMode.EXTERIOR_ORBIT)
 	camera.top_level = is_exterior
+	# Interior/Hood cameras stay children of VehicleController and MUST inherit physics interpolation
+	# to match the interpolated cockpit dashboard; exterior top_level cameras sample get_global_transform_interpolated().
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF if is_exterior else Node.PHYSICS_INTERPOLATION_MODE_INHERIT
 	# Exclude Visual Layer 2 (tire smoke) in interior cockpit camera so smoke never clips inside the cabin
 	if mode == CamMode.FIRST_PERSON:
 		camera.cull_mask = 0xFFFFF & ~(1 << 1)
@@ -111,13 +127,7 @@ func get_mode_name() -> String:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _active:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var kc := (event as InputEventKey).physical_keycode if (event as InputEventKey).physical_keycode != 0 else (event as InputEventKey).keycode
-		if kc == KEY_Z:
-			_zoomed = not _zoomed
-			get_viewport().set_input_as_handled()
-			return
-	if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_DPAD_DOWN:
+	if event.is_action_pressed("camera_zoom"):
 		_zoomed = not _zoomed
 		get_viewport().set_input_as_handled()
 		return
@@ -135,24 +145,31 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(dt: float) -> void:
 	if not _active or not _vehicle or not camera:
 		return
+	var cfg := _vehicle.config if _vehicle.config != null else _config
+	if cfg == null:
+		return
+	var safe_dt := minf(dt, 0.05)
 
 	# Gamepad Right Stick look / orbit support (radial deadzone + smooth response curve)
 	var pads := Input.get_connected_joypads()
 	if not pads.is_empty() and not camera_locked:
+		var pid: int = pads[0]
+		if _vehicle.input_mgr != null and _vehicle.input_mgr.active_device_id in pads:
+			pid = _vehicle.input_mgr.active_device_id
 		var rv := Vector2(
-			Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_X),
-			Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_Y)
+			Input.get_joy_axis(pid, JOY_AXIS_RIGHT_X),
+			Input.get_joy_axis(pid, JOY_AXIS_RIGHT_Y)
 		)
 		var mag := rv.length()
 		if mag > 0.14:
 			var scaled := pow(clampf((mag - 0.14) / 0.86, 0.0, 1.0), 1.45)
 			var dir := rv / mag * scaled
 			if mode == CamMode.EXTERIOR_ORBIT:
-				_orbit_yaw -= dir.x * dt * 2.6
-				_orbit_pitch = clampf(_orbit_pitch + dir.y * dt * 1.8, 0.06, 1.15)
+				_orbit_yaw -= dir.x * safe_dt * 2.6
+				_orbit_pitch = clampf(_orbit_pitch + dir.y * safe_dt * 1.8, 0.06, 1.15)
 			else:
-				_look_yaw = clampf(_look_yaw - dir.x * dt * 2.4, -1.45, 1.45)
-				_look_pitch = clampf(_look_pitch - dir.y * dt * 1.5, -0.40, 0.45)
+				_look_yaw = clampf(_look_yaw - dir.x * safe_dt * 2.4, -1.45, 1.45)
+				_look_pitch = clampf(_look_pitch - dir.y * safe_dt * 1.5, -0.40, 0.45)
 
 	var speed_mps := _vehicle.linear_velocity.length()
 	var speed_kmh := speed_mps * 3.6
@@ -169,17 +186,17 @@ func _process(dt: float) -> void:
 	if _zoomed:
 		target_fov = clampf(target_fov * 0.55, 24.0, 42.0)
 	var fov_rate := 10.5 if _zoomed else 6.5
-	camera.fov = lerpf(camera.fov, target_fov, clampf(dt * fov_rate, 0.0, 1.0))
+	camera.fov = lerpf(camera.fov, target_fov, clampf(safe_dt * fov_rate, 0.0, 1.0))
 
-	# 2. Spring-damper head physics (stronger G-force sway & dive sells real chassis mass)
+	# 2. Spring-damper head physics (bounded dt + clamp so frame hitches never explode camera offset)
 	var target_offset := Vector3(
 		clampf(-g_lat * 0.075, -0.12, 0.12),
 		clampf(-absf(g_long) * 0.022, -0.05, 0.02),
 		clampf(-g_long * 0.105, -0.16, 0.16)
 	)
 	var spring_acc := (target_offset - _head_offset) * 44.0 - _head_vel * 8.5
-	_head_vel += spring_acc * dt
-	_head_offset += _head_vel * dt
+	_head_vel = (_head_vel + spring_acc * safe_dt).clamp(Vector3(-1.5, -1.0, -1.5), Vector3(1.5, 1.0, 1.5))
+	_head_offset = (_head_offset + _head_vel * safe_dt).clamp(Vector3(-0.18, -0.10, -0.20), Vector3(0.18, 0.10, 0.20))
 
 	# 3. Subtle surface & suspension-impact micro-vibration (alive asphalt texture)
 	var max_rough := 0.0
@@ -194,7 +211,7 @@ func _process(dt: float) -> void:
 	if any_grounded and speed_kmh > 8.0:
 		max_rough = maxf(max_rough, 0.0005)
 
-	_vib_phase += dt * (18.0 + speed_kmh * 0.25)
+	_vib_phase += safe_dt * (18.0 + speed_kmh * 0.25)
 	var vib_amp := clampf((max_rough * 0.18 + maxf(max_susp_vel - 0.50, 0.0) * 0.0014) * clampf(speed_kmh / 35.0, 0.0, 1.2), 0.0, 0.004)
 	var vib := Vector3(
 		sin(_vib_phase * 1.37) * vib_amp * 0.5,
@@ -204,37 +221,38 @@ func _process(dt: float) -> void:
 
 	# Auto-center cockpit glance slowly when driving
 	if mode != CamMode.EXTERIOR_ORBIT and speed_kmh > 12.0:
-		_look_yaw = lerpf(_look_yaw, 0.0, clampf(dt * 1.6, 0.0, 1.0))
-		_look_pitch = lerpf(_look_pitch, 0.0, clampf(dt * 1.6, 0.0, 1.0))
+		_look_yaw = lerpf(_look_yaw, 0.0, clampf(safe_dt * 1.6, 0.0, 1.0))
+		_look_pitch = lerpf(_look_pitch, 0.0, clampf(safe_dt * 1.6, 0.0, 1.0))
 
 	var target_roll := clampf(-g_lat * 0.022, -0.045, 0.045)
-	_head_roll = lerpf(_head_roll, target_roll, clampf(dt * 7.5, 0.0, 1.0))
+	_head_roll = lerpf(_head_roll, target_roll, clampf(safe_dt * 7.5, 0.0, 1.0))
 
 	match mode:
 		CamMode.FIRST_PERSON:
 			# Apply per-car seat calibration (Godot -Z is forward, +Y is up)
 			var seat_offset := Vector3(0.0, seat_up_mm * 0.001, -seat_forward_mm * 0.001)
-			camera.position = _config.driver_seat_offset + seat_offset + _head_offset * 0.72 + vib
-			# AMS2-style cockpit horizon lock: stabilize driver's eyes so dashboard/hood visibly pitches & rolls beneath
-			var b := _vehicle.global_transform.basis
-			var chassis_pitch := asin(clampf(b.z.y, -0.95, 0.95))
-			var chassis_roll := asin(clampf(-b.x.y, -0.95, 0.95))
+			camera.position = cfg.driver_seat_offset + seat_offset + _head_offset * 0.72 + vib
+			# AMS2-style cockpit horizon lock: counter-rotate camera against chassis pitch & roll
+			# Godot (-Z forward, +X right): nose-up => (-b.z).y > 0; right-roll => b.x.y < 0 (positive rot.z rolls left)
+			var b := _vehicle.get_global_transform_interpolated().basis
+			var chassis_pitch := asin(clampf(-b.z.y, -0.95, 0.95))
+			var chassis_roll := asin(clampf(b.x.y, -0.95, 0.95))
 			var hl_pitch := clampf(-chassis_pitch * horizon_lock, -0.12, 0.12)
 			var hl_roll := clampf(-chassis_roll * horizon_lock, -0.10, 0.10)
 			camera.rotation = Vector3(_look_pitch - 0.05 + deg_to_rad(seat_pitch_deg) + hl_pitch, _look_yaw, _head_roll + hl_roll)
 		CamMode.CHASE_NEAR:
-			_apply_chase_cam(dt, 1.22, 1.32, speed_kmh)
+			_apply_chase_cam(safe_dt, 1.22, 1.32, speed_kmh, cfg)
 		CamMode.CHASE_FAR:
-			_apply_chase_cam(dt, 1.72, 1.78, speed_kmh)
+			_apply_chase_cam(safe_dt, 1.72, 1.78, speed_kmh, cfg)
 		CamMode.HOOD:
-			var hood_pos := Vector3(0.0, _config.height_m * 0.86 - 0.12, -_config.length_m * 0.14)
+			var hood_pos := Vector3(0.0, cfg.height_m * 0.86 - 0.12, -cfg.length_m * 0.14)
 			camera.position = hood_pos + _head_offset * 0.35 + vib * 0.6
 			camera.rotation = Vector3(-0.05, _look_yaw * 0.5, _head_roll * 0.5)
 		CamMode.EXTERIOR_ORBIT:
-			var dist := _config.length_m * 1.45
+			var dist := cfg.length_m * 1.45
 			var car_xf := _vehicle.get_global_transform_interpolated()
 			var car_pos := car_xf.origin
-			var target_center := car_pos + Vector3(0.0, _config.height_m * 0.52, 0.0)
+			var target_center := car_pos + Vector3(0.0, cfg.height_m * 0.52, 0.0)
 			var car_yaw := atan2(-car_xf.basis.z.x, -car_xf.basis.z.z)
 			var orb_yaw := car_yaw + _orbit_yaw
 			var cam_world := target_center + Vector3(
@@ -246,7 +264,7 @@ func _process(dt: float) -> void:
 			camera.look_at(target_center, Vector3.UP)
 
 
-func _apply_chase_cam(dt: float, dist_mult: float, height_mult: float, speed_kmh: float) -> void:
+func _apply_chase_cam(dt: float, dist_mult: float, height_mult: float, speed_kmh: float, cfg: VehicleConfig) -> void:
 	# World-space decoupled chase camera locked to interpolated physics transform:
 	# - Zero chassis pitch/roll/shift jolt
 	# - Zero physics-vs-render frame jitter / rear-bumper tearing!
@@ -275,10 +293,10 @@ func _apply_chase_cam(dt: float, dist_mult: float, height_mult: float, speed_kmh
 	else:
 		_chase_world_yaw = lerp_angle(_chase_world_yaw, target_yaw, 1.0 - exp(-10.0 * dt))
 
-	var back_dist := _config.length_m * dist_mult + clampf(speed_kmh / 220.0, 0.0, 0.65)
-	var cam_height := _config.height_m * height_mult
+	var back_dist := cfg.length_m * dist_mult + clampf(speed_kmh / 220.0, 0.0, 0.65)
+	var cam_height := cfg.height_m * height_mult
 	var flat_dir := Vector3(sin(_chase_world_yaw), 0.0, cos(_chase_world_yaw))
 	# Anchor camera directly to interpolated car_pos (no trailing position lag = zero tearing!)
 	camera.global_position = car_pos - flat_dir * back_dist + Vector3(0.0, cam_height, 0.0)
-	var look_target := car_pos + flat_dir * 2.2 + Vector3(0.0, _config.height_m * 0.52, 0.0)
+	var look_target := car_pos + flat_dir * 2.2 + Vector3(0.0, cfg.height_m * 0.52, 0.0)
 	camera.look_at(look_target, Vector3.UP)

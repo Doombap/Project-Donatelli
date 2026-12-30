@@ -40,18 +40,19 @@ func _run() -> void:
 	await process_frame
 
 	var hz := int(ProjectSettings.get_setting("physics/common/physics_ticks_per_second", 120))
-	var presets := ["civic", "supra", "impreza"]
+	var presets := ["civic", "supra", "impreza", "tucson"]
 
 	print("=== HANDLING BENCHMARK phase=%s hz=%d engine=%s ===" % [
 		phase, hz, str(ProjectSettings.get_setting("physics/3d/physics_engine", "DEFAULT"))
 	])
 
+	var x_map := {"civic": -60.0, "supra": -20.0, "impreza": 20.0, "tucson": 60.0}
 	for pkey in presets:
 		var car := main.get_node_or_null("Vehicle_" + pkey)
 		if car == null:
 			continue
 		car.set_controlled(true)
-		var base_pos := Vector3(-40.0 if pkey == "civic" else (0.0 if pkey == "supra" else 40.0), 0.35, 0.0)
+		var base_pos := Vector3(float(x_map.get(pkey, 0.0)), 0.35, 0.0)
 		# Keep benchmark cars on flat dry asphalt away from kerbs
 		print("--- CAR=%s (%s) mass=%.0f com=%s ang_damp=%.2f esc=%s ---" % [
 			pkey, car.config.drivetrain_layout, car.mass, str(car.center_of_mass), car.angular_damp, str(car.esc_enabled)

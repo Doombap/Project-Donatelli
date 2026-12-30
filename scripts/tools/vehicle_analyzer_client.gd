@@ -44,6 +44,8 @@ var _packed := PackedFloat32Array()
 var _elapsed: float = 0.0
 var _prev_yaw_rate: float = 0.0
 var _hz: int = 120
+var _snapshot_in_progress: bool = false
+var _snapshot_counter: int = 0
 
 
 func _ready() -> void:
@@ -60,8 +62,17 @@ func _ready() -> void:
 		push_warning("VehicleAnalyzerClient: VehicleAnalyzerBridge GDExtension not loaded (build addons/vehicle_analyzer/bin/vehicle_analyzer.dll).")
 
 
+func _exit_tree() -> void:
+	stop_recording()
+	if bridge != null and is_instance_valid(bridge) and bridge.has_method("stop_server"):
+		bridge.call("stop_server")
+
+
 func set_vehicle(vehicle: VehicleController) -> void:
+	if vehicle == null or not is_instance_valid(vehicle):
+		stop_recording()
 	_vehicle = vehicle
+	_elapsed = 0.0
 	_prev_yaw_rate = 0.0
 	if bridge != null and vehicle != null and is_instance_valid(vehicle):
 		var preset := vehicle.vehicle_preset if vehicle.vehicle_preset != "" else "car"
@@ -218,25 +229,34 @@ func _handle_command(raw_json: String) -> void:
 
 
 func _capture_live_snapshot(with_gizmo: bool) -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or _snapshot_in_progress or not is_inside_tree():
 		return
+	_snapshot_in_progress = true
 	var prev_gizmo := false
 	if with_gizmo and gizmo != null and is_instance_valid(gizmo):
 		prev_gizmo = gizmo.enabled
 		gizmo.set_enabled(true)
 	await get_tree().process_frame
+	if not is_inside_tree():
+		_snapshot_in_progress = false
+		return
 	await get_tree().process_frame
+	if not is_inside_tree():
+		_snapshot_in_progress = false
+		return
 	var vp := get_viewport()
 	if vp != null and vp.get_texture() != null:
 		var img := vp.get_texture().get_image()
 		if img != null and not img.is_empty():
-			var out_dir := "user://telemetry_logs/live_snapshots"
+			var out_dir := "user://live_snapshots"
 			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
+			_snapshot_counter += 1
 			var dt := Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
-			var fp := ProjectSettings.globalize_path("%s/snap_%s.jpg" % [out_dir, dt])
+			var fp := ProjectSettings.globalize_path("%s/snap_%s_%03d.jpg" % [out_dir, dt, _snapshot_counter])
 			img.save_jpg(fp, 0.88)
 	if with_gizmo and gizmo != null and is_instance_valid(gizmo):
 		gizmo.set_enabled(prev_gizmo)
+	_snapshot_in_progress = false
 
 
 func _apply_live_override(overrides: Dictionary) -> void:
@@ -250,12 +270,19 @@ func _apply_live_override(overrides: Dictionary) -> void:
 			cfg.set(k, val)
 		elif k in _vehicle:
 			_vehicle.set(k, val)
+	var k_scale: float = _vehicle.spring_stiffness_scale
+	var d_scale: float = _vehicle.damper_scale
 	for w in _vehicle.wheels:
-		w.spring_stiffness = cfg.spring_stiffness_front if w.is_front else cfg.spring_stiffness_rear
-		w.bump_damping = cfg.bump_damping_front if w.is_front else cfg.bump_damping_rear
-		w.rebound_damping = cfg.rebound_damping_front if w.is_front else cfg.rebound_damping_rear
-		w.tire_base_grip = cfg.tire_base_grip
+		w.spring_stiffness = (cfg.spring_stiffness_front if w.is_front else cfg.spring_stiffness_rear) * k_scale
+		w.bump_damping = (cfg.bump_damping_front if w.is_front else cfg.bump_damping_rear) * d_scale
+		w.rebound_damping = (cfg.rebound_damping_front if w.is_front else cfg.rebound_damping_rear) * d_scale
+		var corner_m := cfg.curb_weight_kg * (cfg.weight_distribution_front if w.is_front else (1.0 - cfg.weight_distribution_front)) * 0.5
+		w._static_sag = clampf((corner_m * 9.81) / maxf(w.spring_stiffness, 1000.0), w.max_travel * 0.25, w.max_travel * 0.58)
 		w.tire_stiffness_long = cfg.tire_stiffness_long
 		w.tire_stiffness_lat = cfg.tire_stiffness_lat
 		if w.has_method("apply_config_tire_bias"):
 			w.apply_config_tire_bias(cfg)
+	if _vehicle.has_method("reapply_tire_compound_grip"):
+		_vehicle.reapply_tire_compound_grip()
+	if _vehicle.has_signal("state_changed"):
+		_vehicle.emit_signal("state_changed")

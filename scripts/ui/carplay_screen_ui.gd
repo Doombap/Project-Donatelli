@@ -394,11 +394,16 @@ class TireHeatmap extends Control:
 			queue_redraw()
 
 	static func _temp_col(t: float) -> Color:
+		# Matches DebugTelemetryOverlay._temp_to_color (Cold blue <55, Cyan 55-75, Optimal green 75-95, Amber 95-110, Red 110+)
 		if t < 55.0:
-			return Color(0.20, 0.56, 0.96).lerp(Color(0.22, 0.82, 0.62), clampf((t - 25.0) / 30.0, 0.0, 1.0))
-		if t < 90.0:
-			return Color(0.22, 0.82, 0.62).lerp(Color(0.96, 0.78, 0.18), clampf((t - 55.0) / 35.0, 0.0, 1.0))
-		return Color(0.96, 0.78, 0.18).lerp(Color(0.96, 0.24, 0.22), clampf((t - 90.0) / 30.0, 0.0, 1.0))
+			return Color(0.22, 0.52, 0.98).lerp(Color(0.15, 0.85, 0.95), clampf((t - 35.0) / 20.0, 0.0, 1.0))
+		if t < 75.0:
+			return Color(0.15, 0.85, 0.95).lerp(Color(0.18, 0.86, 0.42), clampf((t - 55.0) / 20.0, 0.0, 1.0))
+		if t <= 95.0:
+			return Color(0.18, 0.86, 0.42)
+		if t < 110.0:
+			return Color(0.18, 0.86, 0.42).lerp(Color(0.96, 0.72, 0.12), clampf((t - 95.0) / 15.0, 0.0, 1.0))
+		return Color(0.96, 0.72, 0.12).lerp(Color(0.96, 0.22, 0.20), clampf((t - 110.0) / 15.0, 0.0, 1.0))
 
 	func _draw() -> void:
 		var cx := size.x * 0.5
@@ -458,6 +463,16 @@ func set_bridge_available(available: bool) -> void:
 		_set_bridge_lbl.add_theme_color_override("font_color", Color(0.26, 0.86, 0.52) if available else Color(0.92, 0.44, 0.36))
 
 
+func reset_vehicle_session() -> void:
+	_peak_g = 0.0
+	_swipe_active = false
+	_music_seeking = false
+	if _g_radar != null:
+		_g_radar.reset_peak()
+	if _set_curve_graph != null:
+		_set_curve_graph._drag_idx = -1
+
+
 func set_tuning_context(info: Dictionary) -> void:
 	_tuning_supported = bool(info.get("supported", false))
 	var car_name := _sanitize_text(str(info.get("vehicle_name", "Araç")), 44)
@@ -497,9 +512,9 @@ func set_tuning_context(info: Dictionary) -> void:
 		return
 
 	_tune_syncing = true
-	_update_toggle_btn(_tune_abs_btn, "ABS", bool(info.get("abs_enabled", true)))
-	_update_toggle_btn(_tune_tcs_btn, "TCS", bool(info.get("tcs_enabled", true)))
-	_update_toggle_btn(_tune_esc_btn, "ESC", bool(info.get("esc_enabled", false)))
+	_update_toggle_btn(_tune_abs_btn, "ABS  ·  Kilitlenmez Fren", bool(info.get("abs_enabled", true)))
+	_update_toggle_btn(_tune_tcs_btn, "TCS  ·  Çekiş Kontrolü", bool(info.get("tcs_enabled", true)))
+	_update_toggle_btn(_tune_esc_btn, "ESC  ·  Denge Kontrolü", bool(info.get("esc_enabled", false)))
 
 	if _tune_dccd_row:
 		_tune_dccd_row.visible = has_dccd
@@ -1500,7 +1515,7 @@ func _build_tuning_app(parent: Control) -> Control:
 	)
 	rvb.add_child(bias_pack[0])
 
-	# Tire Compound selector (Street / Semi-Slick / Slick)
+	# Tire Compound selector (Street / Semi-Slick / Slick / Drift)
 	var tc_vb := VBoxContainer.new()
 	tc_vb.add_theme_constant_override("separation", 6)
 	var tc_lbl := Label.new()
@@ -1509,15 +1524,15 @@ func _build_tuning_app(parent: Control) -> Control:
 	tc_lbl.add_theme_color_override("font_color", Color(0.84, 0.88, 0.94))
 	tc_vb.add_child(tc_lbl)
 	var tc_hb := HBoxContainer.new()
-	tc_hb.add_theme_constant_override("separation", 8)
+	tc_hb.add_theme_constant_override("separation", 6)
 	_tune_tire_btns.clear()
-	var tc_names: Array[String] = ["Street", "Semi-Slick", "Slick"]
+	var tc_names: Array[String] = ["Street", "Semi-Slick", "Slick", "Drift"]
 	for ti in range(tc_names.size()):
 		var tb := Button.new()
 		tb.text = tc_names[ti]
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.custom_minimum_size = Vector2(0, 38)
-		tb.add_theme_font_size_override("font_size", 14)
+		tb.add_theme_font_size_override("font_size", 13)
 		var captured_i := ti
 		tb.pressed.connect(func():
 			_update_tire_compound_btns(captured_i)

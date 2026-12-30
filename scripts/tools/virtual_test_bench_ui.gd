@@ -140,11 +140,12 @@ func _build_ui() -> void:
 	_car_opt.add_item("Subaru Impreza 22B (AWD)", 0)
 	_car_opt.add_item("Toyota GR Supra 3.0 (RWD)", 1)
 	_car_opt.add_item("Honda Civic EK9 (FWD)", 2)
+	_car_opt.add_item("Hyundai Tucson PHEV (AWD)", 3)
 	_car_opt.item_selected.connect(_on_car_selected)
 	top_hb.add_child(_car_opt)
 
 	_test_opt = OptionButton.new()
-	_test_opt.add_item("Full Suite (All 8 Tests)", 0)
+	_test_opt.add_item("Full Suite (All %d Tests)" % VirtualTestRunnerScript.ALL_MANEUVERS.size(), 0)
 	for i in range(VirtualTestRunnerScript.ALL_MANEUVERS.size()):
 		var mid: String = VirtualTestRunnerScript.ALL_MANEUVERS[i]
 		_test_opt.add_item(str(VirtualTestRunnerScript.MANEUVER_LABELS.get(mid, mid)), i + 1)
@@ -317,6 +318,8 @@ func _get_selected_preset() -> String:
 			return "supra"
 		2:
 			return "civic"
+		3:
+			return "tucson"
 		_:
 			return "impreza"
 

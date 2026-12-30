@@ -38,14 +38,16 @@ func setup(_vehicle: VehicleController, seat_marker: Marker3D, grip_left: Marker
 
 	_apply_seated_leg_pose()
 
-	# Attach 2-bone Arm IK modifiers using exact CesiumMan joint names
+	# Attach 2-bone Arm IK modifiers using exact CesiumMan joint names.
+	# Note: driver_inst is rotated 180 deg around Y, so skeleton-local +X is driver-left and -Z is driver-back!
 	_left_ik = TwoBoneArmIKModifier.new()
 	_left_ik.name = "LeftArmIK"
 	_left_ik.shoulder_bone_name = "Skeleton_arm_joint_L__4_"
 	_left_ik.elbow_bone_name = "Skeleton_arm_joint_L__3_"
 	_left_ik.wrist_bone_name = "Skeleton_arm_joint_L__2_"
 	_left_ik.target_node = grip_left
-	_left_ik.pole_offset_local = Vector3(-0.35, -0.25, 0.20)
+	_left_ik.pole_offset_local = Vector3(0.35, -0.25, -0.20)
+	_left_ik.active = visible
 	_skeleton.add_child(_left_ik)
 
 	_right_ik = TwoBoneArmIKModifier.new()
@@ -54,8 +56,24 @@ func setup(_vehicle: VehicleController, seat_marker: Marker3D, grip_left: Marker
 	_right_ik.elbow_bone_name = "Skeleton_arm_joint_R__2_"
 	_right_ik.wrist_bone_name = "Skeleton_arm_joint_R__3_"
 	_right_ik.target_node = grip_right
-	_right_ik.pole_offset_local = Vector3(0.35, -0.25, 0.20)
+	_right_ik.pole_offset_local = Vector3(-0.35, -0.25, -0.20)
+	_right_ik.active = visible
 	_skeleton.add_child(_right_ik)
+
+
+func set_driver_visible(vis: bool) -> void:
+	visible = vis
+	if _left_ik != null:
+		_left_ik.active = vis
+	if _right_ik != null:
+		_right_ik.active = vis
+
+
+func update_grip_targets(grip_left: Marker3D, grip_right: Marker3D) -> void:
+	if _left_ik != null:
+		_left_ik.target_node = grip_left
+	if _right_ik != null:
+		_right_ik.target_node = grip_right
 
 
 func _apply_seated_leg_pose() -> void:

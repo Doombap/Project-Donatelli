@@ -40,6 +40,7 @@ var _sector_start_time: float = 0.0
 var _sector_times: Array[float] = [-1.0, -1.0, -1.0]
 var _prev_car_pos: Vector3 = Vector3.ZERO
 var _has_prev_pos: bool = false
+var _last_car_id: int = 0
 var _s1_gate_pos: Vector3 = Vector3.ZERO
 var _s2_gate_pos: Vector3 = Vector3.ZERO
 
@@ -84,7 +85,20 @@ func _physics_process(delta: float) -> void:
 	if car == null:
 		return
 
+	var cid: int = car.get_instance_id()
 	var pos: Vector3 = car.global_position
+	if cid != _last_car_id:
+		_last_car_id = cid
+		_timing_started = false
+		_lap_number = 0
+		_cur_lap_time = 0.0
+		_sector_start_time = 0.0
+		_sector_idx = 0
+		_sector_times = [-1.0, -1.0, -1.0]
+		_prev_car_pos = pos
+		_has_prev_pos = true
+		_update_lap_hud()
+		return
 	if not _has_prev_pos:
 		_prev_car_pos = pos
 		_has_prev_pos = true
@@ -692,9 +706,13 @@ func _build_lap_timer_hud() -> void:
 	panel.anchor_left = 1.0
 	panel.anchor_right = 1.0
 	panel.anchor_top = 0.0
+	# Place top-center so Lap Timer never overlaps top-right [F3] DebugTelemetryOverlay
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
+	panel.anchor_top = 0.0
 	panel.anchor_bottom = 0.0
-	panel.offset_left = -255.0
-	panel.offset_right = -14.0
+	panel.offset_left = -130.0
+	panel.offset_right = 130.0
 	panel.offset_top = 14.0
 	panel.offset_bottom = 148.0
 

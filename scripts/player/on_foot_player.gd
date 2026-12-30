@@ -26,6 +26,7 @@ var _nearby_vehicle: VehicleController = null
 
 
 func _ready() -> void:
+	_yaw = rotation.y
 	collision_layer = 4 # player_on_foot
 	collision_mask = 1 | 2 # world_static + vehicle_chassis
 
@@ -58,6 +59,13 @@ func _ready() -> void:
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 
+func _is_ui_blocking_input() -> bool:
+	var p := get_parent()
+	if p != null and p.has_method("is_any_modal_open") and p.is_any_modal_open():
+		return true
+	return DisplayServer.get_name() != "headless" and Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED and active_on_foot:
 		_yaw -= event.relative.x * 0.0025
@@ -65,25 +73,33 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotation.y = _yaw
 		head_pivot.rotation.x = _pitch
 
-	if event.is_action_pressed("interact") or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_Y):
+	if event.is_action_pressed("interact"):
+		if _is_ui_blocking_input():
+			return
 		if current_vehicle != null:
 			exit_current_vehicle()
+			get_viewport().set_input_as_handled()
 		elif _nearby_vehicle != null:
 			enter_vehicle(_nearby_vehicle)
+			get_viewport().set_input_as_handled()
 
 
 func _physics_process(dt: float) -> void:
 	if not active_on_foot:
 		return
+	if _is_ui_blocking_input():
+		velocity.x = lerpf(velocity.x, 0.0, clampf(dt * 12.0, 0.0, 1.0))
+		velocity.z = lerpf(velocity.z, 0.0, clampf(dt * 12.0, 0.0, 1.0))
+		if not is_on_floor():
+			velocity.y -= GRAVITY * dt
+		move_and_slide()
+		return
 
 	var pads := Input.get_connected_joypads()
-	var joy_jump := false
-	if not pads.is_empty():
-		joy_jump = Input.is_joy_button_pressed(pads[0], JOY_BUTTON_A)
 
 	if not is_on_floor():
 		velocity.y -= GRAVITY * dt
-	elif Input.is_action_just_pressed("jump") or joy_jump:
+	elif Input.is_action_just_pressed("jump"):
 		velocity.y = JUMP_VELOCITY
 
 	# Gamepad radial-deadzone Right Stick camera look + Left Stick walk
@@ -140,14 +156,14 @@ func _update_vehicle_interact_detection() -> void:
 	interact_ray.force_raycast_update()
 	if interact_ray.is_colliding():
 		var col := interact_ray.get_collider()
-		if col is VehicleController:
+		if col is VehicleController and not col.is_remote:
 			found = col
 
 	# Fallback proximity check within 3.2m so entering from the side feels effortless
 	if found == null:
 		var best_dist := 3.2
 		for v in get_tree().get_nodes_in_group("vehicles"):
-			if v is VehicleController:
+			if v is VehicleController and not v.is_remote:
 				var d := global_position.distance_to(v.global_position)
 				if d < best_dist:
 					best_dist = d
@@ -167,7 +183,6 @@ func enter_vehicle(vehicle: VehicleController) -> void:
 	current_vehicle = vehicle
 	active_on_foot = false
 	visible = false
-	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_collision_layer_value(3, false)
 	camera.current = false
 
@@ -183,10 +198,12 @@ func exit_current_vehicle() -> void:
 	vehicle.set_controlled(false)
 	current_vehicle = null
 
-	# Raycast driver door (-X) for clearance, falling back to passenger door (+X) or roof (+Y)
+	# Raycast driver-side door (RHD right / LHD left) for clearance, falling back to opposite door or roof (+Y)
 	var exit_pos := _find_safe_exit_position(vehicle)
 	global_position = exit_pos
-	_yaw = vehicle.global_rotation.y
+	var fwd_flat := -vehicle.global_transform.basis.z
+	fwd_flat.y = 0.0
+	_yaw = atan2(-fwd_flat.x, -fwd_flat.z) if fwd_flat.length_squared() > 0.001 else vehicle.global_rotation.y
 	rotation.y = _yaw
 	_pitch = 0.0
 	head_pivot.rotation.x = 0.0
@@ -195,24 +212,32 @@ func exit_current_vehicle() -> void:
 	active_on_foot = true
 	visible = true
 	set_collision_layer_value(3, true)
-	camera.current = true
 	exited_vehicle.emit(vehicle)
+	camera.current = true
 
 
 func _find_safe_exit_position(vehicle: VehicleController) -> Vector3:
 	var space := get_world_3d().direct_space_state
 	var half_w := vehicle.config.width_m * 0.5 + 0.85
 	var center := vehicle.global_position + Vector3(0.0, 0.9, 0.0)
+	var flat_right := vehicle.global_transform.basis.x
+	flat_right.y = 0.0
+	if flat_right.length_squared() < 0.001:
+		flat_right = Vector3.RIGHT
+	else:
+		flat_right = flat_right.normalized()
 
+	var primary_side := 1.0 if vehicle.config.is_rhd else -1.0
 	var candidates := [
-		vehicle.to_global(Vector3(-half_w, 0.25, 0.0)), # Driver door (LHD left)
-		vehicle.to_global(Vector3(half_w, 0.25, 0.0)),  # Passenger door fallback
-		vehicle.to_global(Vector3(0.0, vehicle.config.height_m + 0.5, 0.0)), # Roof fallback
+		vehicle.global_position + flat_right * (primary_side * half_w) + Vector3(0.0, 0.25, 0.0),
+		vehicle.global_position - flat_right * (primary_side * half_w) + Vector3(0.0, 0.25, 0.0),
+		vehicle.global_position + Vector3(0.0, vehicle.config.height_m + 0.65, 0.0),
 	]
 
 	for i in range(2):
 		var target: Vector3 = candidates[i]
-		var query := PhysicsRayQueryParameters3D.create(center, target + Vector3(0.0, 0.65, 0.0), 1)
+		# Check both world_static (1) and adjacent vehicle_chassis (2)
+		var query := PhysicsRayQueryParameters3D.create(center, target + Vector3(0.0, 0.65, 0.0), 1 | 2)
 		query.exclude = [vehicle.get_rid(), get_rid()]
 		var hit := space.intersect_ray(query)
 		if hit.is_empty():

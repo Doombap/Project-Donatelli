@@ -1,12 +1,16 @@
 class_name BrushTireModel
 extends RefCounted
 
-## Semi-analytical Brush Tire Model with Combined Slip (Friction Ellipse),
-## Power-Law Load Sensitivity, per-surface sliding grip ratio, and zero per-tick allocation.
+## Pacejka Magic Formula (MF 5.2 / PAC2002) Combined-Slip Tire Model.
+## Keeps class name `BrushTireModel` for 100% codebase compatibility while delivering:
+## - Per-wheel OEM nominal load sensitivity (pDx2 / pDy2)
+## - Surface-coupled asymptotic sliding friction C = 2 - (2/PI)*asin(sliding_grip_ratio)
+## - Smooth cosine combined-slip weighting (G_xa, G_yk) — zero friction-ellipse cliff
+## - Exact analytical longitudinal tangent stiffness dFx/dkappa for coupled 480 Hz wheel ODE
+## - Symmetric dynamic camber thrust (0 straight-line pull) & Pacejka pneumatic trail Mz
 
 const NOMINAL_LOAD_N := 3500.0
-const LOAD_SENSITIVITY_EXP := 0.14
-const LOW_SPEED_THRESHOLD := 0.65
+const LOW_SPEED_THRESHOLD := 1.25
 
 
 class TireOutput:
@@ -18,6 +22,7 @@ class TireOutput:
 	var grip_utilization: float = 0.0
 	var pneumatic_trail: float = 0.0
 	var aligning_torque: float = 0.0
+	var d_fx_d_kappa: float = 0.0
 
 	func reset() -> void:
 		force_long = 0.0
@@ -28,6 +33,7 @@ class TireOutput:
 		grip_utilization = 0.0
 		pneumatic_trail = 0.0
 		aligning_torque = 0.0
+		d_fx_d_kappa = 0.0
 
 
 static func compute_forces(
@@ -44,7 +50,12 @@ static func compute_forces(
 	lateral_grip_mult: float = 1.0,
 	temp_grip_mult: float = 1.0,
 	camber_rad: float = 0.0,
-	temp_stiffness_mult: float = 1.0
+	temp_stiffness_mult: float = 1.0,
+	nominal_load_n: float = NOMINAL_LOAD_N,
+	side_sign: float = 0.0,
+	override_slip_ratio: float = NAN,
+	override_slip_angle: float = NAN,
+	slide_bonus: float = 0.0
 ) -> TireOutput:
 	if out == null:
 		out = TireOutput.new()
@@ -54,96 +65,118 @@ static func compute_forces(
 	if normal_load <= 1.0:
 		return out
 
-	# 1. Power-law load sensitivity + SETA-style thermal grip curve
-	var load_ratio := clampf(normal_load / NOMINAL_LOAD_N, 0.25, 2.8)
-	var mu_load_factor := clampf(pow(load_ratio, -LOAD_SENSITIVITY_EXP), 0.72, 1.22)
-	var mu_peak := base_mu * surface.grip_multiplier * mu_load_factor * clampf(temp_grip_mult, 0.80, 1.08)
-	var mu_slide := mu_peak * clampf(surface.sliding_grip_ratio, 0.50, 0.95)
+	# 1. OEM-normalized Pacejka vertical load sensitivity (pDx2 = 0.085, pDy2 = 0.095)
+	var fz0 := maxf(nominal_load_n, 1200.0)
+	var dfz := clampf((normal_load - fz0) / fz0, -0.82, 1.80)
+	var mu_load_x := clampf(1.0 - 0.085 * dfz, 0.72, 1.16)
+	var mu_load_y := clampf(1.0 - 0.095 * dfz, 0.70, 1.16)
 
-	# 2. Low-speed stabilized slip computation (stable down to 0 km/h)
-	var wheel_surface_vel := wheel_omega * wheel_radius
-	var speed_abs := maxf(absf(v_long), absf(wheel_surface_vel))
-	var v_denom := maxf(speed_abs, LOW_SPEED_THRESHOLD)
+	var surf_mu := surface.grip_multiplier
+	var tw_mult := clampf(temp_grip_mult, 0.74, 1.08)
 
-	var slip_ratio := (wheel_surface_vel - v_long) / v_denom
-	var slip_angle := atan2(-v_lat, maxf(absf(v_long), LOW_SPEED_THRESHOLD))
+	# Dynamic camber peak-grip shaping (negative camber up to -2.5 deg aids loaded outer wheel; positive camber loses grip)
+	var camber_deg := rad_to_deg(camber_rad)
+	var camber_grip_mult := clampf(1.0 + clampf(-camber_deg, -2.5, 2.5) * 0.012, 0.94, 1.035)
 
-	var low_speed_blend := clampf(Vector2(v_long, v_lat).length() / 0.6, 0.0, 1.0)
-	var tan_alpha := tan(clampf(slip_angle, -1.35, 1.35))
+	# Street/sport radial longitudinal peak is ~1.12x lateral skidpad grip
+	var mu_x := base_mu * 1.12 * surf_mu * mu_load_x * tw_mult
+	var mu_y := base_mu * surf_mu * mu_load_y * tw_mult * clampf(lateral_grip_mult * camber_grip_mult, 0.14, 1.18)
 
-	out.slip_ratio = clampf(slip_ratio, -2.5, 2.5)
-	out.slip_angle = slip_angle
+	var d_x := maxf(mu_x * normal_load, 1.0)
+	var d_y := maxf(mu_y * normal_load, 1.0)
 
-	# 3. Brush stiffness scaled for crisp ~7.5-9.0 deg peak lateral slip angle + dynamic camber + thermal stiffness
-	var camber_deg := rad_to_deg(camber_rad) # Negative = top tilted inward (helpful), Positive = tilted outward
-	var camber_grip_mult := clampf(1.0 + clampf(-camber_deg, -2.5, 2.5) * 0.015 - maxf(camber_deg, 0.0) * 0.012, 0.88, 1.04)
-	var stiff_t := clampf(temp_stiffness_mult, 0.72, 1.15)
-	var c_x := stiffness_long * surface.slip_stiffness_multiplier * stiff_t * normal_load
-	var c_y := stiffness_lat * 1.55 * surface.slip_stiffness_multiplier * stiff_t * normal_load
-	var lat_mult := clampf(lateral_grip_mult * camber_grip_mult, 0.15, 1.12)
-	# Real street performance tires have ~1.14x higher peak longitudinal traction than lateral skidpad grip
-	var f_max_long := maxf(mu_peak * 1.14 * normal_load, 1.0)
-	var f_max_lat := maxf(mu_peak * normal_load * lat_mult, 1.0)
-	var f_slide_long := mu_slide * 1.08 * normal_load
-	var f_slide_lat := mu_slide * normal_load * lat_mult
-
-	# Normalized theoretical slip vector inside the Friction Ellipse (handles handbrake naturally)
-	var sig_x := (c_x * out.slip_ratio) / f_max_long
-	var sig_y := (c_y * tan_alpha) / f_max_lat
-	var sig_total := sqrt(sig_x * sig_x + sig_y * sig_y)
-
-	out.combined_slip = sig_total
-
-	if sig_total < 0.0001:
-		out.force_lat = clampf(-v_lat * normal_load * 0.45, -f_max_lat, f_max_lat)
-		return out
-
-	# 4. True Friction-Ellipse Brush Model (prevents lateral slip from starving drive power in turns!)
-	# Evaluate uncoupled longitudinal & lateral Brush demands first, then clamp smoothly ONLY when
-	# the combined force exceeds the tire's friction ellipse.
-	var fx_raw := _eval_brush_1d(sig_x, f_max_long, f_slide_long)
-	var fy_raw := _eval_brush_1d(sig_y, f_max_lat, f_slide_lat)
-
-	# Elliptical utilization check: (Fx / Fmax_x)^2 + (Fy / Fmax_y)^2
-	var nx := fx_raw / f_max_long
-	var ny := fy_raw / f_max_lat
-	var ellipse_mag := sqrt(nx * nx + ny * ny)
-	if ellipse_mag > 1.0:
-		# Combined slip exceeds grip limit -> project cleanly onto the friction ellipse boundary
-		# (no redundant second drop; _eval_brush_1d already models peak-to-slide falloff).
-		var scale_e := 1.0 / ellipse_mag
-		out.force_long = fx_raw * scale_e
-		out.force_lat = fy_raw * scale_e
+	# 2. Slip ratio (kappa) & slip angle (alpha) — use sub-stepped relaxation ODE values when provided
+	var kappa := 0.0
+	if not is_nan(override_slip_ratio):
+		kappa = clampf(override_slip_ratio, -2.5, 2.5)
 	else:
-		out.force_long = fx_raw
-		out.force_lat = fy_raw
+		var wheel_vel := wheel_omega * wheel_radius
+		var v_denom_x := maxf(maxf(absf(v_long), absf(wheel_vel)), 0.75)
+		kappa = clampf((wheel_vel - v_long) / v_denom_x, -2.5, 2.5)
 
+	var alpha := 0.0
+	if not is_nan(override_slip_angle):
+		alpha = clampf(override_slip_angle, -1.45, 1.45)
+	else:
+		alpha = atan2(-v_lat, sqrt(v_long * v_long + LOW_SPEED_THRESHOLD * LOW_SPEED_THRESHOLD))
+
+	out.slip_ratio = kappa
+	out.slip_angle = alpha
+
+	var patch_spd := sqrt(v_long * v_long + v_lat * v_lat)
+	var low_speed_blend := clampf(patch_spd / 0.85, 0.0, 1.0)
+
+	# 3. Surface-coupled Pacejka shape factors C & curvature E
+	#    Street/sport radials have a broad progressive lateral shoulder (r_slide_y ~ 0.90 on dry asphalt)
+	#    Drift compound passes slide_bonus > 0 to maintain a flat, predictable high-angle drift plateau
+	var r_slide_x := clampf(surface.sliding_grip_ratio + slide_bonus, 0.54, 0.96)
+	var r_slide_y := clampf(surface.sliding_grip_ratio + 0.13 + slide_bonus, 0.68, 0.97)
+	var c_x := 2.0 - (2.0 / PI) * asin(r_slide_x)
+	var c_y := 2.0 - (2.0 / PI) * asin(r_slide_y)
+	var e_x := -0.55 - slide_bonus * 3.0
+	var e_y := -1.65 - slide_bonus * 6.0
+
+	var stiff_scale := surface.slip_stiffness_multiplier * clampf(temp_stiffness_mult, 0.72, 1.16)
+	var k_x := maxf(stiffness_long * 1.25 * stiff_scale * normal_load, 1.0)
+	var k_y := maxf(stiffness_lat * 1.08 * stiff_scale * normal_load, 1.0)
+	var b_x := k_x / maxf(c_x * d_x, 1.0)
+	var b_y := k_y / maxf(c_y * d_y, 1.0)
+
+	# 4. Pure-slip Pacejka Magic Formula evaluation + exact analytical dFx0/dkappa
+	var bx := b_x * kappa
+	var atan_bx := atan(bx)
+	var phi_x := bx - e_x * (bx - atan_bx)
+	var atan_phi_x := atan(phi_x)
+	var c_atan_phi_x := c_x * atan_phi_x
+	var fx_0 := d_x * sin(c_atan_phi_x)
+	var d_phi_dk := b_x * (1.0 - e_x + e_x / (1.0 + bx * bx))
+	var d_fx0_dk := d_x * cos(c_atan_phi_x) * (c_x / (1.0 + phi_x * phi_x)) * d_phi_dk
+
+	var tan_alpha := tan(clampf(alpha, -1.32, 1.32))
+	var by := b_y * tan_alpha
+	var atan_by := atan(by)
+	var phi_y := by - e_y * (by - atan_by)
+	var fy_0 := d_y * sin(c_y * atan(phi_y))
+
+	# 5. Pacejka MF 5.2 Cosine Combined-Slip Weighting Functions:
+	#    G = cos(atan(B * s)) == 1 / sqrt(1 + (B * s)^2)
+	var b_xa := 6.5 / sqrt(1.0 + 2.2 * kappa * kappa)
+	var u_xa := b_xa * alpha
+	var g_xa := 1.0 / sqrt(1.0 + u_xa * u_xa)
+
+	var b_yk := 8.0 / sqrt(1.0 + 2.8 * alpha * alpha)
+	var u_yk := b_yk * kappa
+	var g_yk := 1.0 / sqrt(1.0 + u_yk * u_yk)
+
+	var fx := fx_0 * g_xa
+	var fy := fy_0 * g_yk
+
+	# Symmetric camber thrust (zero net straight-line pull; assists loaded outer wheel in corners)
+	var camber_thrust := 0.0
+	if absf(side_sign) > 0.5 and absf(camber_rad) > 0.0005:
+		camber_thrust = side_sign * sin(clampf(camber_rad, -0.18, 0.18)) * normal_load * 0.48 * g_yk * clampf(lateral_grip_mult, 0.25, 1.15) * low_speed_blend
+	fy += camber_thrust
+
+	# Smooth standstill lateral damping (eliminates 0-5 km/h creep/chatter without hurting launch traction)
 	if low_speed_blend < 1.0:
-		var static_lat := clampf(-v_lat * normal_load * 0.55, -f_max_lat * 0.5, f_max_lat * 0.5)
-		out.force_lat = lerpf(static_lat, out.force_lat, low_speed_blend)
+		var static_lat := clampf(-v_lat * normal_load * 0.65, -d_y * 0.55, d_y * 0.55)
+		fy = lerpf(static_lat, fy, low_speed_blend)
 
-	# Pneumatic trail & self-aligning torque Mz (builds with grip, collapses near breakaway to warn driver)
-	var patch_half := 0.055 * clampf(pow(load_ratio, 0.35), 0.65, 1.45)
-	var trail_decay := maxf(1.0 - sig_total / 3.4, 0.0)
-	out.pneumatic_trail = patch_half * 0.38 * pow(trail_decay, 1.35) * low_speed_blend
-	out.aligning_torque = out.force_lat * out.pneumatic_trail
+	out.force_long = fx
+	out.force_lat = fy
+	out.d_fx_d_kappa = maxf(d_fx0_dk, 0.0) * g_xa
 
-	out.grip_utilization = clampf(sig_total / 3.0, 0.0, 1.5)
+	# 6. Pacejka Pneumatic Trail & Self-Aligning Torque Mz (peaks before saturation, drops cleanly at limit)
+	var patch_half := 0.056 * clampf(pow(normal_load / fz0, 0.35), 0.65, 1.45)
+	var trail_t := patch_half * 0.56 * cos(1.55 * atan(6.5 * absf(alpha))) * g_yk * low_speed_blend
+	out.pneumatic_trail = maxf(trail_t, -patch_half * 0.12)
+	out.aligning_torque = fy * out.pneumatic_trail
+
+	# Combined utilization metric (1.0 at friction-circle peak)
+	var ux := absf(kappa) / 0.13
+	var uy := absf(alpha) / 0.15
+	out.combined_slip = sqrt(ux * ux + uy * uy)
+	var nx := fx / d_x
+	var ny := fy / d_y
+	out.grip_utilization = clampf(sqrt(nx * nx + ny * ny) + maxf(out.combined_slip - 1.0, 0.0) * 0.25, 0.0, 1.5)
 	return out
-
-
-static func _eval_brush_1d(sig: float, f_peak: float, f_slide: float) -> float:
-	var a := absf(sig)
-	if a < 0.0001:
-		return 0.0
-	var mag := 0.0
-	if a < 2.2:
-		var s := a / 2.2
-		mag = f_peak * (3.0 * s - 3.0 * s * s + s * s * s) * 0.98
-	elif a <= 4.2:
-		var p := (a - 2.2) / 2.0
-		mag = f_peak * (0.98 + 0.02 * sin(p * PI) - 0.02 * p)
-	else:
-		var excess := clampf((a - 4.2) / 5.5, 0.0, 1.0)
-		mag = lerpf(f_peak * 0.96, f_slide, excess)
-	return signf(sig) * mag

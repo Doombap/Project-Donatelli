@@ -57,7 +57,7 @@ func _ready() -> void:
 
 func set_vehicle(vehicle: VehicleController) -> void:
 	_vehicle = vehicle
-	if _vehicle != null and is_instance_valid(_vehicle):
+	if _vehicle != null and is_instance_valid(_vehicle) and _vehicle.config != null:
 		_load_for_vehicle(_vehicle.config.id)
 		_apply_to_camera()
 	else:
@@ -73,8 +73,19 @@ func toggle_panel() -> void:
 
 func set_panel_visible(show_panel: bool) -> void:
 	visible = show_panel
-	if DisplayServer.get_name() != "headless":
+	var main_node := get_parent().get_parent() if get_parent() != null else null
+	if main_node != null and main_node.has_method("sync_mouse_mode"):
+		main_node.sync_mouse_mode()
+	elif DisplayServer.get_name() != "headless":
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE if show_panel else Input.MOUSE_MODE_CAPTURED)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if visible and event is InputEventKey and event.pressed and not event.echo:
+		var kc := (event as InputEventKey).physical_keycode if (event as InputEventKey).physical_keycode != 0 else (event as InputEventKey).keycode
+		if kc == KEY_ESCAPE:
+			set_panel_visible(false)
+			get_viewport().set_input_as_handled()
 
 
 func _build_ui() -> void:
@@ -129,6 +140,8 @@ func _build_ui() -> void:
 	var s1 := _add_slider_row(root_vb, "İleri / Geri", -150.0, 150.0, 1.0, _fwd_mm, func(v: float):
 		_fwd_mm = v
 		_fwd_val.text = "%+d mm" % int(round(v))
+		_active_preset = "Özel"
+		_refresh_preset_styles()
 		_on_slider_changed()
 	)
 	_fwd_slider = s1["slider"]
@@ -137,6 +150,8 @@ func _build_ui() -> void:
 	var s2 := _add_slider_row(root_vb, "Yukarı / Aşağı", -100.0, 100.0, 1.0, _up_mm, func(v: float):
 		_up_mm = v
 		_up_val.text = "%+d mm" % int(round(v))
+		_active_preset = "Özel"
+		_refresh_preset_styles()
 		_on_slider_changed()
 	)
 	_up_slider = s2["slider"]
@@ -144,7 +159,9 @@ func _build_ui() -> void:
 
 	var s3 := _add_slider_row(root_vb, "Sırt Açısı", -15.0, 20.0, 0.5, _pitch_deg, func(v: float):
 		_pitch_deg = v
-		_pitch_val.text = "%.0f°" % v
+		_pitch_val.text = "%+.1f°" % v
+		_active_preset = "Özel"
+		_refresh_preset_styles()
 		_on_slider_changed()
 	)
 	_pitch_slider = s3["slider"]
@@ -153,6 +170,8 @@ func _build_ui() -> void:
 	var s4 := _add_slider_row(root_vb, "Görüş Açısı", 40.0, 85.0, 1.0, _fov_deg, func(v: float):
 		_fov_deg = v
 		_fov_val.text = "%d°" % int(round(v))
+		_active_preset = "Özel"
+		_refresh_preset_styles()
 		_on_slider_changed()
 	)
 	_fov_slider = s4["slider"]
@@ -255,7 +274,7 @@ func _set_values(fwd: float, up: float, pitch: float, fov: float) -> void:
 	_fov_slider.set_value_no_signal(fov)
 	_fwd_val.text = "%+d mm" % int(round(fwd))
 	_up_val.text = "%+d mm" % int(round(up))
-	_pitch_val.text = "%.0f°" % pitch
+	_pitch_val.text = "%+.1f°" % pitch
 	_fov_val.text = "%d°" % int(round(fov))
 	_on_slider_changed()
 
@@ -283,7 +302,7 @@ func _refresh_preset_styles() -> void:
 
 
 func _save_for_current_vehicle() -> void:
-	if _vehicle == null or not is_instance_valid(_vehicle):
+	if _vehicle == null or not is_instance_valid(_vehicle) or _vehicle.config == null:
 		return
 	var cfg := ConfigFile.new()
 	cfg.load(CFG_PATH)
