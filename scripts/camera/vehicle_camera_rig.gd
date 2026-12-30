@@ -122,6 +122,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED and not camera_locked:
+		if _vehicle != null and _vehicle.has_method("is_mouse_steering_active") and _vehicle.is_mouse_steering_active():
+			return
 		if mode == CamMode.EXTERIOR_ORBIT:
 			_orbit_yaw -= event.relative.x * 0.004
 			_orbit_pitch = clampf(_orbit_pitch + event.relative.y * 0.003, 0.06, 1.15)

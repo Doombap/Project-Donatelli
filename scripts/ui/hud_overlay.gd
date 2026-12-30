@@ -87,7 +87,7 @@ func _ready() -> void:
 	vb.add_child(_info_label)
 
 	_controls_label = Label.new()
-	_controls_label.text = "[WASD/Pad] Drive  [Shift/X] Clutch  [Space/B] HB  [E/Q or RB/LB] Shift  [M] Auto/Man  [C] Cam  [Z] Zoom  [H] HUD  [F2] Koltuk  [F3] Telemetry  [F4] Vectors  [F7] CarPlay  [F9] Log  [ESC] Online"
+	_controls_label.text = "[WASD/Pad] Drive  [Ctrl+M] Mouse  [Shift/X] Clutch  [Space/B] HB  [E/Q or RB/LB] Shift  [M] Auto/Man  [C] Cam  [Z] Zoom  [H] HUD  [F2] Koltuk  [F3] Telemetry  [F4] Vectors  [F7] CarPlay  [F9] Log  [F10] Ekran  [ESC] Online"
 	_controls_label.add_theme_font_size_override("font_size", 12)
 	_controls_label.add_theme_color_override("font_color", Color(0.68, 0.76, 0.84))
 	vb.add_child(_controls_label)
@@ -306,8 +306,12 @@ func _make_input_bar(fill_color: Color, height: float, fill_from_right: bool) ->
 func _process(_delta: float) -> void:
 	if _pad_status_label == null:
 		return
+	var mouse_steer_on := (_active_vehicle != null and is_instance_valid(_active_vehicle) and _in_vehicle and _active_vehicle.has_method("is_mouse_steering_active") and _active_vehicle.is_mouse_steering_active())
 	var pads := Input.get_connected_joypads()
-	if pads.is_empty():
+	if mouse_steer_on:
+		_pad_status_label.text = "Mouse Steering [Ctrl+M] · LMB/W: Gaz · RMB/S: Fren · MMB: Ortala"
+		_pad_status_label.modulate = Color(0.35, 0.92, 1.0)
+	elif pads.is_empty():
 		_pad_status_label.text = "Controller: Disconnected (Keyboard)"
 		_pad_status_label.modulate = Color(1.0, 0.78, 0.42)
 	else:

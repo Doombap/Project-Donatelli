@@ -13,6 +13,7 @@ enum FloatMode { CLOSED, CENTERED, LEFT_FLOAT }
 const CarPlayScreenUIScript := preload("res://scripts/ui/carplay_screen_ui.gd")
 const CabinRadialMenuScript := preload("res://scripts/ui/cabin_radial_menu.gd")
 const CARPLAY_GLB_PATH := "res://assets/props/carplay_unit.glb"
+const MOUNT_CFG_PATH := "res://data/carplay_mounts.json"
 const CAPTURE_W := 1280
 const CAPTURE_H := 720
 const CAPTURE_FPS := 30
@@ -45,6 +46,21 @@ var _active_vehicle: VehicleController = null
 var _in_vehicle: bool = false
 var _is_cockpit: bool = true
 var _mounted_units: Dictionary = {} ## vehicle_instance_id -> Node3D
+var _mount_states: Dictionary = {} ## vehicle_instance_id -> {pos, rot, scale, frameless}
+var _mount_editor_layer: CanvasLayer = null
+var _mount_editor_panel: PanelContainer = null
+var _mount_editor_open: bool = false
+var _mount_syncing: bool = false
+var _editor_cam: Camera3D = null
+var _prev_cam: Camera3D = null
+var _editor_cam_yaw: float = 0.0
+var _editor_cam_pitch: float = 0.0
+var _editor_cam_rmb: bool = false
+var _prev_vehicle_controlled: bool = false
+var _mount_mode_btn: Button = null
+var _mount_sliders: Dictionary = {}
+var _mount_val_lbls: Dictionary = {}
+var _mount_status_lbl: Label = null
 var _stock_tuning_cache: Dictionary = {} ## vehicle_id -> Dictionary of original defaults
 var _carplay_scene: PackedScene = null
 var _screen_mat: StandardMaterial3D = null
@@ -108,8 +124,9 @@ func _ready() -> void:
 	if ResourceLoader.exists(CARPLAY_GLB_PATH):
 		_carplay_scene = load(CARPLAY_GLB_PATH) as PackedScene
 
-	# 4. Build [F7] Floating CarPlay Tablet overlay & [Tab / D-Pad Up] Radial Cockpit Menu
+	# 4. Build [F7] Floating CarPlay Tablet overlay, [F8] Placement Editor & [Tab / D-Pad Up] Radial Cockpit Menu
 	_build_floating_overlay()
+	_build_mount_editor()
 	_radial_menu = CabinRadialMenuScript.new()
 	_radial_menu.name = "CabinRadialMenu"
 	add_child(_radial_menu)
@@ -121,51 +138,145 @@ func _ready() -> void:
 	_on_refresh_windows()
 
 
-func mount_on_vehicle(vehicle: VehicleController) -> void:
-	if vehicle == null or not is_instance_valid(vehicle) or _carplay_scene == null:
+func mount_on_vehicle(vehicle: VehicleController, force_rebuild: bool = false) -> void:
+	if vehicle == null or not is_instance_valid(vehicle):
 		return
 	var vid := vehicle.get_instance_id()
+	if not force_rebuild and _mounted_units.has(vid) and is_instance_valid(_mounted_units[vid]):
+		return
 	if _mounted_units.has(vid) and is_instance_valid(_mounted_units[vid]):
-		return
+		(_mounted_units[vid] as Node).queue_free()
+		_mounted_units.erase(vid)
 
-	var unit := _carplay_scene.instantiate() as Node3D
-	if unit == null:
-		return
-	unit.name = "CarPlayUnit3D"
-
-	# Place flush on each car's center console, angled slightly toward the driver
 	var cfg := vehicle.config
+	var vid_id := cfg.id if cfg != null else ""
+	var m_state: Dictionary = _mount_states[vid] if (force_rebuild and _mount_states.has(vid)) else _load_saved_mount(vid_id, _get_default_mount(cfg))
+	var frameless: bool = bool(m_state.get("frameless", false))
+
+	var unit: Node3D = null
+	if frameless or _carplay_scene == null:
+		unit = _build_frameless_screen_node()
+	else:
+		unit = _carplay_scene.instantiate() as Node3D
+		if unit == null:
+			return
+		_bind_screen_material(unit)
+	unit.name = "CarPlayUnit3D"
+	unit.position = m_state["pos"] as Vector3
+	unit.rotation_degrees = m_state["rot"] as Vector3
+	unit.scale = m_state["scale"] as Vector3
+
+	vehicle.add_child(unit)
+	_mounted_units[vid] = unit
+	_mount_states[vid] = m_state
+
+
+func _build_frameless_screen_node() -> Node3D:
+	var root_n := Node3D.new()
+	var mi := MeshInstance3D.new()
+	mi.name = "CarPlay_Screen"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.24, 0.135)
+	mi.mesh = quad
+	mi.material_override = _screen_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root_n.add_child(mi)
+	return root_n
+
+
+func _get_default_mount(cfg: VehicleConfig) -> Dictionary:
 	var vid_id := cfg.id if cfg != null else ""
 	var dash := cfg.dashboard_offset if cfg != null else Vector3(0.0, 0.75, -0.32)
 	var is_rhd := cfg.is_rhd if cfg != null else true
-	if "impreza" in vid_id:
-		# GC8: centered squarely over the dual center AC vents, flush with dash
-		unit.position = Vector3(0.105, dash.y + 0.025, dash.z - 0.065)
-		unit.rotation_degrees = Vector3(-5.0, 0.0, 0.0)
-		unit.scale = Vector3(0.80, 0.80, 0.80)
-	elif "civic" in vid_id:
-		# EK9 2-DIN center stack
-		unit.position = Vector3(0.07, dash.y - 0.11, dash.z + 0.04)
-		unit.rotation_degrees = Vector3(-10.0, 14.0, 0.0)
-		unit.scale = Vector3(0.76, 0.76, 0.76)
+	if "tucson" in vid_id:
+		return {
+			"frameless": true,
+			"pos": Vector3(-0.025, 0.992, -0.575),
+			"rot": Vector3(-4.0, -4.0, 0.0),
+			"scale": Vector3(1.12, 0.86, 1.0),
+		}
 	elif "supra" in vid_id:
-		# GR Supra upper center dash (LHD)
-		unit.position = Vector3(0.0, dash.y - 0.04, dash.z + 0.04)
-		unit.rotation_degrees = Vector3(-8.0, -12.0, 0.0)
-		unit.scale = Vector3(0.82, 0.82, 0.82)
-	elif "tucson" in vid_id:
-		# 2025 Tucson PHEV panoramic right-hand infotainment display (LHD)
-		unit.position = Vector3(-0.025, 0.992, -0.575)
-		unit.rotation_degrees = Vector3(-4.0, -4.0, 0.0)
-		unit.scale = Vector3(0.96, 0.72, 0.80)
-	else:
-		unit.position = Vector3(0.0, dash.y - 0.08, dash.z + 0.05)
-		unit.rotation_degrees = Vector3(-10.0, 12.0 if is_rhd else -12.0, 0.0)
-		unit.scale = Vector3(0.80, 0.80, 0.80)
+		return {
+			"frameless": true,
+			"pos": Vector3(0.0, dash.y - 0.035, dash.z + 0.035),
+			"rot": Vector3(-8.0, -10.0, 0.0),
+			"scale": Vector3(0.86, 0.72, 1.0),
+		}
+	elif "impreza" in vid_id:
+		return {
+			"frameless": false,
+			"pos": Vector3(0.028, 0.684, -0.626),
+			"rot": Vector3(-15.0, 1.0, 0.0),
+			"scale": Vector3(0.83, 0.86, 0.80),
+		}
+	elif "civic" in vid_id:
+		return {
+			"frameless": false,
+			"pos": Vector3(0.07, dash.y - 0.11, dash.z + 0.04),
+			"rot": Vector3(-10.0, 14.0, 0.0),
+			"scale": Vector3(0.76, 0.76, 0.76),
+		}
+	return {
+		"frameless": false,
+		"pos": Vector3(0.0, dash.y - 0.08, dash.z + 0.05),
+		"rot": Vector3(-10.0, 12.0 if is_rhd else -12.0, 0.0),
+		"scale": Vector3(0.80, 0.80, 0.80),
+	}
 
-	vehicle.add_child(unit)
-	_bind_screen_material(unit)
-	_mounted_units[vid] = unit
+
+func _load_saved_mount(vid_id: String, def_m: Dictionary) -> Dictionary:
+	var out: Dictionary = def_m.duplicate()
+	if vid_id == "" or not FileAccess.file_exists(MOUNT_CFG_PATH):
+		return out
+	var txt := FileAccess.get_file_as_string(MOUNT_CFG_PATH)
+	var parsed = JSON.parse_string(txt)
+	if typeof(parsed) != TYPE_DICTIONARY or not (parsed as Dictionary).has(vid_id):
+		return out
+	var d: Dictionary = (parsed as Dictionary)[vid_id]
+	out["frameless"] = bool(d.get("frameless", out["frameless"]))
+	var p: Array = d.get("pos", [])
+	var r: Array = d.get("rot", [])
+	var s: Array = d.get("scale", [])
+	if p.size() == 3:
+		out["pos"] = Vector3(float(p[0]), float(p[1]), float(p[2]))
+	if r.size() == 3:
+		out["rot"] = Vector3(float(r[0]), float(r[1]), float(r[2]))
+	if s.size() == 3:
+		out["scale"] = Vector3(float(s[0]), float(s[1]), float(s[2]))
+	return out
+
+
+func _save_mount(vid_id: String, m: Dictionary) -> void:
+	var all_data: Dictionary = {}
+	if FileAccess.file_exists(MOUNT_CFG_PATH):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(MOUNT_CFG_PATH))
+		if typeof(parsed) == TYPE_DICTIONARY:
+			all_data = parsed
+	var p: Vector3 = m["pos"]
+	var r: Vector3 = m["rot"]
+	var s: Vector3 = m["scale"]
+	all_data[vid_id] = {
+		"frameless": bool(m["frameless"]),
+		"pos": [snappedf(p.x, 0.001), snappedf(p.y, 0.001), snappedf(p.z, 0.001)],
+		"rot": [snappedf(r.x, 0.1), snappedf(r.y, 0.1), snappedf(r.z, 0.1)],
+		"scale": [snappedf(s.x, 0.01), snappedf(s.y, 0.01), snappedf(s.z, 0.01)],
+	}
+	var f := FileAccess.open(MOUNT_CFG_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(all_data, "  "))
+		f.close()
+
+
+func _delete_saved_mount(vid_id: String) -> void:
+	if not FileAccess.file_exists(MOUNT_CFG_PATH):
+		return
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(MOUNT_CFG_PATH))
+	if typeof(parsed) == TYPE_DICTIONARY and (parsed as Dictionary).has(vid_id):
+		(parsed as Dictionary).erase(vid_id)
+		var f := FileAccess.open(MOUNT_CFG_PATH, FileAccess.WRITE)
+		if f != null:
+			f.store_string(JSON.stringify(parsed, "  "))
+			f.close()
 
 
 func set_active_vehicle(vehicle: VehicleController) -> void:
@@ -174,9 +285,11 @@ func set_active_vehicle(vehicle: VehicleController) -> void:
 	if _in_vehicle:
 		mount_on_vehicle(vehicle)
 		_push_tuning_context(vehicle)
+		_sync_responsive_viewport_for_active()
 	else:
-		# Never allow CarPlay floating window to remain open on foot
+		# Never allow CarPlay floating window or placement editor to remain open on foot
 		set_float_mode(FloatMode.CLOSED)
+		set_mount_editor_open(false)
 	if _radial_menu != null:
 		_radial_menu.call(&"set_in_vehicle", _in_vehicle)
 	_sync_power_state()
@@ -326,7 +439,14 @@ func set_float_mode(new_mode: FloatMode) -> void:
 	else:
 		if Input.get_mouse_mode() == Input.MOUSE_MODE_VISIBLE and _prev_mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	_sync_responsive_viewport_for_active()
 	_sync_power_state()
+
+
+func _get_active_aspect() -> float:
+	if _subviewport != null and _subviewport.size.y > 0:
+		return clampf(float(_subviewport.size.x) / float(_subviewport.size.y), 1.0, 3.6)
+	return float(CAPTURE_W) / float(CAPTURE_H)
 
 
 func _apply_float_layout(mode: FloatMode) -> void:
@@ -336,18 +456,30 @@ func _apply_float_layout(mode: FloatMode) -> void:
 	var vp_size := get_viewport().get_visible_rect().size
 	if vp_size.x < 100.0 or vp_size.y < 100.0:
 		vp_size = Vector2(1280.0, 720.0)
+	var aspect := _get_active_aspect()
+	var bezel2 := 20.0 # 10px margin on each side
 
 	if mode == FloatMode.CENTERED:
-		var w := clampf(vp_size.x * 0.62, 640.0, 960.0)
-		var h := w * (9.0 / 16.0)
-		_floating_panel.position = (vp_size - Vector2(w, h)) * 0.5
-		_floating_panel.size = Vector2(w, h)
+		var inner_w := clampf(vp_size.x * 0.72, 640.0, vp_size.x - 100.0)
+		var inner_h := inner_w / aspect
+		var max_h := vp_size.y * 0.62
+		if inner_h > max_h:
+			inner_h = max_h
+			inner_w = inner_h * aspect
+		var sz := Vector2(inner_w + bezel2, inner_h + bezel2)
+		_floating_panel.position = (vp_size - sz) * 0.5
+		_floating_panel.size = sz
 	elif mode == FloatMode.LEFT_FLOAT:
 		if not _has_custom_left_rect:
-			var w := clampf(vp_size.x * 0.34, 380.0, 540.0)
-			var h := w * (9.0 / 16.0)
-			_left_float_pos = Vector2(20.0, clampf(vp_size.y * 0.22, 130.0, vp_size.y - h - 180.0))
-			_left_float_size = Vector2(w, h)
+			var inner_w := clampf(vp_size.x * 0.36, 380.0, 620.0)
+			var inner_h := inner_w / aspect
+			var sz := Vector2(inner_w + bezel2, inner_h + bezel2)
+			_left_float_pos = Vector2(20.0, clampf(vp_size.y * 0.24, 130.0, maxf(vp_size.y - sz.y - 180.0, 130.0)))
+			_left_float_size = sz
+		else:
+			# Preserve user's chosen width, re-fit height to active car's screen aspect (zero black bars)
+			var inner_w := clampf(_left_float_size.x - bezel2, 360.0, vp_size.x - 60.0)
+			_left_float_size = Vector2(inner_w + bezel2, (inner_w / aspect) + bezel2)
 		_floating_panel.position = _left_float_pos
 		_floating_panel.size = _left_float_size
 
@@ -396,6 +528,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			exec_cabin_command("carplay_toggle")
 			if _in_vehicle:
 				get_viewport().set_input_as_handled()
+		elif kc == KEY_F10 and _in_vehicle:
+			set_mount_editor_open(not _mount_editor_open)
+			get_viewport().set_input_as_handled()
+		elif kc == KEY_ESCAPE and _mount_editor_open:
+			set_mount_editor_open(false)
+			get_viewport().set_input_as_handled()
 		elif kc == KEY_ESCAPE and floating_open:
 			set_floating_open(false)
 			get_viewport().set_input_as_handled()
@@ -405,9 +543,33 @@ func _unhandled_input(event: InputEvent) -> void:
 			exec_cabin_command("media_next")
 		elif kc == KEY_MEDIAPREVIOUS or (kc == KEY_J and _in_vehicle):
 			exec_cabin_command("media_prev")
+	if _mount_editor_open and _editor_cam != null:
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_RIGHT:
+				_editor_cam_rmb = mb.pressed
+				Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED if mb.pressed else Input.MOUSE_MODE_VISIBLE)
+		elif event is InputEventMouseMotion and _editor_cam_rmb:
+			var mm := event as InputEventMouseMotion
+			_editor_cam_yaw -= mm.relative.x * 0.0035
+			_editor_cam_pitch = clampf(_editor_cam_pitch - mm.relative.y * 0.0035, -1.35, 1.35)
+			_editor_cam.rotation = Vector3(_editor_cam_pitch, _editor_cam_yaw, 0.0)
 
 
 func _process(dt: float) -> void:
+	if _mount_editor_open and _editor_cam != null and is_instance_valid(_editor_cam):
+		var move := Vector3.ZERO
+		if Input.is_key_pressed(KEY_W): move.z -= 1.0
+		if Input.is_key_pressed(KEY_S): move.z += 1.0
+		if Input.is_key_pressed(KEY_A): move.x -= 1.0
+		if Input.is_key_pressed(KEY_D): move.x += 1.0
+		if Input.is_key_pressed(KEY_E): move.y += 1.0
+		if Input.is_key_pressed(KEY_Q): move.y -= 1.0
+		if move.length_squared() > 0.001:
+			var spd: float = 1.6 if Input.is_key_pressed(KEY_SHIFT) else 0.55
+			var basis := _editor_cam.basis
+			var delta_v := (basis.x * move.x + Vector3.UP * move.y + basis.z * move.z).normalized() * spd * dt
+			_editor_cam.position += delta_v
 	var active_display := floating_open or (_in_vehicle and _is_cockpit)
 	if not active_display:
 		return
@@ -565,9 +727,11 @@ func _on_resize_gui_input(event: InputEvent) -> void:
 			_resizing = false
 	elif event is InputEventMouseMotion and _resizing:
 		var delta := get_viewport().get_mouse_position() - _resize_start_mouse
-		var new_w := clampf(_resize_start_size.x + delta.x, 384.0, 1280.0)
-		var new_h := new_w * (9.0 / 16.0)
-		_floating_panel.size = Vector2(new_w, new_h)
+		var aspect := _get_active_aspect()
+		var bezel2 := 20.0
+		var inner_w := clampf((_resize_start_size.x - bezel2) + delta.x, 360.0, 1260.0)
+		var inner_h := inner_w / aspect
+		_floating_panel.size = Vector2(inner_w + bezel2, inner_h + bezel2)
 		if float_mode == FloatMode.LEFT_FLOAT:
 			_left_float_size = _floating_panel.size
 			_has_custom_left_rect = true
@@ -580,7 +744,7 @@ func _on_floating_gui_input(event: InputEvent) -> void:
 		var ev_copy := event.duplicate() as InputEventMouse
 		var sz := _floating_display.size
 		if sz.x > 1.0 and sz.y > 1.0:
-			var scale_v := Vector2(float(CarPlayScreenUIScript.VIEW_W) / sz.x, float(CarPlayScreenUIScript.VIEW_H) / sz.y)
+			var scale_v := Vector2(float(_subviewport.size.x) / sz.x, float(_subviewport.size.y) / sz.y)
 			ev_copy.position = event.position * scale_v
 			ev_copy.global_position = ev_copy.position
 			if ev_copy is InputEventMouseMotion and event is InputEventMouseMotion:
@@ -647,3 +811,316 @@ func _on_stop_capture() -> void:
 func _exit_tree() -> void:
 	if _bridge_available and _bridge != null and is_instance_valid(_bridge):
 		_bridge.call(&"stop_capture")
+
+
+# ==============================================================================
+# [F8] LIVE PER-CAR CARPLAY SCREEN PLACEMENT EDITOR
+# ==============================================================================
+
+func _build_mount_editor() -> void:
+	_mount_editor_layer = CanvasLayer.new()
+	_mount_editor_layer.name = "CarPlayMountEditorLayer"
+	_mount_editor_layer.layer = 24
+	add_child(_mount_editor_layer)
+
+	_mount_editor_panel = PanelContainer.new()
+	_mount_editor_panel.visible = false
+	_mount_editor_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	_mount_editor_panel.offset_left = 22.0
+	_mount_editor_panel.offset_right = 376.0
+	_mount_editor_panel.offset_top = -255.0
+	_mount_editor_panel.offset_bottom = 255.0
+
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.055, 0.062, 0.078, 0.94)
+	sb.border_color = Color(0.95, 0.52, 0.14, 0.85)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(12)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 12
+	sb.content_margin_bottom = 12
+	_mount_editor_panel.add_theme_stylebox_override("panel", sb)
+	_mount_editor_layer.add_child(_mount_editor_panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	_mount_editor_panel.add_child(vb)
+
+	var hdr := Label.new()
+	hdr.text = "CARPLAY EKRAN EDİTÖRÜ [F10]"
+	hdr.add_theme_font_size_override("font_size", 15)
+	hdr.add_theme_color_override("font_color", Color(0.98, 0.62, 0.24))
+	vb.add_child(hdr)
+
+	_mount_mode_btn = Button.new()
+	_mount_mode_btn.text = "Mod: Çerçevesiz OEM"
+	_mount_mode_btn.pressed.connect(func():
+		if _active_vehicle == null or not is_instance_valid(_active_vehicle):
+			return
+		var vid := _active_vehicle.get_instance_id()
+		if not _mount_states.has(vid):
+			return
+		var m: Dictionary = _mount_states[vid]
+		m["frameless"] = not bool(m.get("frameless", false))
+		_mount_states[vid] = m
+		mount_on_vehicle(_active_vehicle, true)
+		_sync_responsive_viewport_for_active()
+		_refresh_mount_editor_ui()
+	)
+	vb.add_child(_mount_mode_btn)
+
+	var defs := [
+		{"k": "px", "lbl": "Pos X", "min": -0.60, "max": 0.60, "step": 0.002},
+		{"k": "py", "lbl": "Pos Y", "min": 0.40, "max": 1.35, "step": 0.002},
+		{"k": "pz", "lbl": "Pos Z", "min": -1.10, "max": 0.20, "step": 0.002},
+		{"k": "rx", "lbl": "Rot X", "min": -45.0, "max": 45.0, "step": 0.5},
+		{"k": "ry", "lbl": "Rot Y", "min": -45.0, "max": 45.0, "step": 0.5},
+		{"k": "rz", "lbl": "Rot Z", "min": -45.0, "max": 45.0, "step": 0.5},
+		{"k": "sx", "lbl": "Scale X", "min": 0.30, "max": 2.00, "step": 0.01},
+		{"k": "sy", "lbl": "Scale Y", "min": 0.30, "max": 2.00, "step": 0.01},
+	]
+	for d: Dictionary in defs:
+		var k: String = str(d["k"])
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 5)
+		vb.add_child(row)
+
+		var lbl := Label.new()
+		lbl.text = str(d["lbl"])
+		lbl.custom_minimum_size = Vector2(54, 0)
+		lbl.add_theme_font_size_override("font_size", 12)
+		row.add_child(lbl)
+
+		var sl := HSlider.new()
+		sl.min_value = float(d["min"])
+		sl.max_value = float(d["max"])
+		sl.step = float(d["step"])
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.value_changed.connect(func(v: float): _on_mount_slider_changed(k, v))
+		row.add_child(sl)
+		_mount_sliders[k] = sl
+
+		var step_v: float = float(d["step"])
+		var bm := Button.new()
+		bm.text = "-"
+		bm.custom_minimum_size = Vector2(24, 24)
+		bm.pressed.connect(func(): sl.value -= step_v)
+		row.add_child(bm)
+
+		var bp := Button.new()
+		bp.text = "+"
+		bp.custom_minimum_size = Vector2(24, 24)
+		bp.pressed.connect(func(): sl.value += step_v)
+		row.add_child(bp)
+
+		var vl := Label.new()
+		vl.text = "0.000"
+		vl.custom_minimum_size = Vector2(52, 0)
+		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		vl.add_theme_font_size_override("font_size", 12)
+		row.add_child(vl)
+		_mount_val_lbls[k] = vl
+
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 6)
+	vb.add_child(btn_row)
+
+	var save_b := Button.new()
+	save_b.text = "Kaydet"
+	save_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	save_b.pressed.connect(func():
+		if _active_vehicle == null or not is_instance_valid(_active_vehicle):
+			return
+		var vid := _active_vehicle.get_instance_id()
+		if _mount_states.has(vid) and _active_vehicle.config != null:
+			_save_mount(_active_vehicle.config.id, _mount_states[vid])
+			_mount_status_lbl.text = "Kaydedildi -> res://data/carplay_mounts.json"
+	)
+	btn_row.add_child(save_b)
+
+	var copy_b := Button.new()
+	copy_b.text = "Kopyala"
+	copy_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy_b.pressed.connect(func():
+		if _active_vehicle == null or not is_instance_valid(_active_vehicle):
+			return
+		var vid := _active_vehicle.get_instance_id()
+		if _mount_states.has(vid):
+			var m: Dictionary = _mount_states[vid]
+			var p: Vector3 = m["pos"]
+			var r: Vector3 = m["rot"]
+			var s: Vector3 = m["scale"]
+			var txt := '"frameless": %s, "pos": Vector3(%.3f, %.3f, %.3f), "rot": Vector3(%.1f, %.1f, %.1f), "scale": Vector3(%.2f, %.2f, %.2f)' % [
+				str(m["frameless"]).to_lower(), p.x, p.y, p.z, r.x, r.y, r.z, s.x, s.y, s.z
+			]
+			DisplayServer.clipboard_set(txt)
+			_mount_status_lbl.text = "Koordinatlar panoya kopyalandı!"
+	)
+	btn_row.add_child(copy_b)
+
+	var reset_b := Button.new()
+	reset_b.text = "Sıfırla"
+	reset_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reset_b.pressed.connect(func():
+		if _active_vehicle == null or not is_instance_valid(_active_vehicle) or _active_vehicle.config == null:
+			return
+		_delete_saved_mount(_active_vehicle.config.id)
+		_mount_states.erase(_active_vehicle.get_instance_id())
+		mount_on_vehicle(_active_vehicle, true)
+		_sync_responsive_viewport_for_active()
+		_refresh_mount_editor_ui()
+		_mount_status_lbl.text = "Varsayılana döndürüldü."
+	)
+	btn_row.add_child(reset_b)
+
+	_mount_status_lbl = Label.new()
+	_mount_status_lbl.text = "Freecam: WASD + Q/E + Sağ Tık · [F10]/[ESC] Kapat"
+	_mount_status_lbl.add_theme_font_size_override("font_size", 11)
+	_mount_status_lbl.add_theme_color_override("font_color", Color(0.68, 0.75, 0.85))
+	vb.add_child(_mount_status_lbl)
+
+
+func set_mount_editor_open(open: bool) -> void:
+	_mount_editor_open = open and _in_vehicle
+	if _mount_editor_panel:
+		_mount_editor_panel.visible = _mount_editor_open
+	if _active_vehicle != null and is_instance_valid(_active_vehicle) and _active_vehicle.camera_rig != null:
+		_active_vehicle.camera_rig.set("camera_locked", _mount_editor_open)
+	if _mount_editor_open:
+		_refresh_mount_editor_ui()
+		if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+			_prev_mouse_mode = Input.MOUSE_MODE_CAPTURED
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+		_enable_editor_freecam(true)
+	else:
+		_enable_editor_freecam(false)
+		if not floating_open and Input.get_mouse_mode() == Input.MOUSE_MODE_VISIBLE and _prev_mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+
+func _enable_editor_freecam(enable: bool) -> void:
+	_editor_cam_rmb = false
+	if enable and _active_vehicle != null and is_instance_valid(_active_vehicle):
+		_prev_cam = get_viewport().get_camera_3d()
+		if _editor_cam == null or not is_instance_valid(_editor_cam):
+			_editor_cam = Camera3D.new()
+			_editor_cam.name = "CarPlayEditorFreecam"
+			_editor_cam.near = 0.02
+			_editor_cam.fov = 60.0
+		if _editor_cam.get_parent() != _active_vehicle:
+			if _editor_cam.get_parent() != null:
+				_editor_cam.get_parent().remove_child(_editor_cam)
+			_active_vehicle.add_child(_editor_cam)
+		if _prev_cam != null and is_instance_valid(_prev_cam):
+			_editor_cam.global_transform = _prev_cam.global_transform
+			_editor_cam.fov = _prev_cam.fov
+		var eul := _editor_cam.rotation
+		_editor_cam_pitch = eul.x
+		_editor_cam_yaw = eul.y
+		_editor_cam.current = true
+		# Freeze vehicle driving inputs while in [F10] freecam
+		_prev_vehicle_controlled = _active_vehicle.is_player_controlled
+		_active_vehicle.is_player_controlled = false
+		_active_vehicle.input_throttle = 0.0
+		_active_vehicle.input_brake = 0.0
+		_active_vehicle.input_steer = 0.0
+	else:
+		if _active_vehicle != null and is_instance_valid(_active_vehicle) and _prev_vehicle_controlled:
+			_active_vehicle.is_player_controlled = true
+		_prev_vehicle_controlled = false
+		if _editor_cam != null and is_instance_valid(_editor_cam):
+			_editor_cam.current = false
+			if _editor_cam.get_parent() != null:
+				_editor_cam.get_parent().remove_child(_editor_cam)
+		if _prev_cam != null and is_instance_valid(_prev_cam):
+			_prev_cam.current = true
+		_prev_cam = null
+
+
+func _refresh_mount_editor_ui() -> void:
+	if _active_vehicle == null or not is_instance_valid(_active_vehicle):
+		return
+	var vid := _active_vehicle.get_instance_id()
+	if not _mount_states.has(vid):
+		mount_on_vehicle(_active_vehicle)
+	if not _mount_states.has(vid):
+		return
+	var m: Dictionary = _mount_states[vid]
+	var p: Vector3 = m["pos"]
+	var r: Vector3 = m["rot"]
+	var s: Vector3 = m["scale"]
+	_mount_syncing = true
+	if _mount_mode_btn:
+		_mount_mode_btn.text = "Mod: Çerçevesiz OEM" if bool(m["frameless"]) else "Mod: 3D Tablet"
+	var vals := {"px": p.x, "py": p.y, "pz": p.z, "rx": r.x, "ry": r.y, "rz": r.z, "sx": s.x, "sy": s.y}
+	for k: String in vals.keys():
+		if _mount_sliders.has(k):
+			(_mount_sliders[k] as HSlider).value = float(vals[k])
+		if _mount_val_lbls.has(k):
+			var fmt: String = "%.3f" if k.begins_with("p") else ("%.1f°" if k.begins_with("r") else "%.2f")
+			(_mount_val_lbls[k] as Label).text = fmt % float(vals[k])
+	_mount_syncing = false
+
+
+func _on_mount_slider_changed(k: String, v: float) -> void:
+	if _mount_syncing or _active_vehicle == null or not is_instance_valid(_active_vehicle):
+		return
+	var vid := _active_vehicle.get_instance_id()
+	if not _mount_states.has(vid):
+		return
+	var m: Dictionary = _mount_states[vid]
+	var p: Vector3 = m["pos"]
+	var r: Vector3 = m["rot"]
+	var s: Vector3 = m["scale"]
+	match k:
+		"px": p.x = v
+		"py": p.y = v
+		"pz": p.z = v
+		"rx": r.x = v
+		"ry": r.y = v
+		"rz": r.z = v
+		"sx": s.x = v
+		"sy": s.y = v
+	m["pos"] = p
+	m["rot"] = r
+	m["scale"] = s
+	_mount_states[vid] = m
+	if _mounted_units.has(vid) and is_instance_valid(_mounted_units[vid]):
+		var u: Node3D = _mounted_units[vid]
+		u.position = p
+		u.rotation_degrees = r
+		u.scale = s
+	if k == "sx" or k == "sy":
+		_sync_responsive_viewport_for_active()
+	if _mount_val_lbls.has(k):
+		var fmt: String = "%.3f" if k.begins_with("p") else ("%.1f°" if k.begins_with("r") else "%.2f")
+		(_mount_val_lbls[k] as Label).text = fmt % v
+
+
+func _sync_responsive_viewport_for_active() -> void:
+	if _subviewport == null:
+		return
+	var target_w: int = CAPTURE_W
+	var target_h: int = CAPTURE_H
+	# Keep _subviewport ALWAYS matched to the active car's native OEM screen aspect ratio
+	# so BOTH the 3D cockpit screen AND the [F7] floating mirror stay distortion-free at the same time.
+	if _active_vehicle != null and is_instance_valid(_active_vehicle):
+		var vid := _active_vehicle.get_instance_id()
+		if _mount_states.has(vid):
+			var m: Dictionary = _mount_states[vid]
+			if bool(m.get("frameless", false)):
+				var s: Vector3 = m["scale"]
+				# ALWAYS keep full 720px vertical height so NO app/icon/slider ever clips vertically,
+				# and expand width dynamically to match the physical screen aspect ratio (zero stretch!).
+				var phys_aspect: float = (16.0 / 9.0) * (maxf(s.x, 0.05) / maxf(s.y, 0.05))
+				phys_aspect = clampf(phys_aspect, 1.0, 3.6)
+				target_h = CAPTURE_H
+				target_w = clampi(int(round(float(target_h) * phys_aspect)), 720, 2560)
+	var desired := Vector2i(target_w, target_h)
+	if _subviewport.size != desired:
+		_subviewport.size = desired
+		if _screen_ui != null:
+			_screen_ui.size = Vector2(target_w, target_h)
+	if floating_open and _floating_panel != null:
+		_apply_float_layout(float_mode)

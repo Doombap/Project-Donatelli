@@ -432,7 +432,7 @@ class TireHeatmap extends Control:
 # ==============================================================================
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(VIEW_W, VIEW_H)
+	custom_minimum_size = Vector2.ZERO
 	size = Vector2(VIEW_W, VIEW_H)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fallback_art = _make_fallback_art_texture()
@@ -719,7 +719,8 @@ func _build_ui() -> void:
 
 	# --- Top Status Bar ---
 	var top_bar := PanelContainer.new()
-	top_bar.custom_minimum_size = Vector2(VIEW_W, 38)
+	top_bar.custom_minimum_size = Vector2(0, 38)
+	top_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var tb_sb := StyleBoxFlat.new()
 	tb_sb.bg_color = Color(0.032, 0.036, 0.044, 0.94)
 	tb_sb.content_margin_left = 24
@@ -785,7 +786,8 @@ func _build_ui() -> void:
 
 	# --- Bottom Interactive Swipe-Up Gesture Zone (42px) ---
 	_gesture_zone = Control.new()
-	_gesture_zone.custom_minimum_size = Vector2(VIEW_W, 42)
+	_gesture_zone.custom_minimum_size = Vector2(0, 42)
+	_gesture_zone.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_gesture_zone.mouse_filter = Control.MOUSE_FILTER_STOP
 	_gesture_zone.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_gesture_zone.gui_input.connect(_on_gesture_bar_input)
@@ -793,8 +795,14 @@ func _build_ui() -> void:
 
 	_home_pill = ColorRect.new()
 	_home_pill.custom_minimum_size = Vector2(180, 6)
-	_home_pill.size = Vector2(180, 6)
-	_home_pill.position = Vector2((VIEW_W - 180) * 0.5, 18)
+	_home_pill.anchor_left = 0.5
+	_home_pill.anchor_right = 0.5
+	_home_pill.anchor_top = 0.0
+	_home_pill.anchor_bottom = 0.0
+	_home_pill.offset_left = -90.0
+	_home_pill.offset_right = 90.0
+	_home_pill.offset_top = 18.0
+	_home_pill.offset_bottom = 24.0
 	_home_pill.color = Color(0.92, 0.94, 0.98, 0.48)
 	_home_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_gesture_zone.add_child(_home_pill)

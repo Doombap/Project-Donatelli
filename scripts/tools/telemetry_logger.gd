@@ -335,7 +335,8 @@ func _physics_process(dt: float) -> void:
 	var pad_rt := 0.0
 	var steer_raw := float(tel.get("steer", 0.0))
 	if _vehicle.input_mgr != null:
-		pad_src = "PAD" if _vehicle.input_mgr.active_input_source == "Gamepad" else "KB"
+		var src_str := _vehicle.input_mgr.active_input_source
+		pad_src = "PAD" if src_str == "Gamepad" else ("MOUSE" if src_str == "Mouse" else "KB")
 		steer_raw = _vehicle.input_mgr.raw_steering
 		var pid := _vehicle.input_mgr.active_device_id
 		if pid >= 0:

@@ -57,6 +57,14 @@ var speed_steer_curve: PackedVector2Array = PackedVector2Array([
 @export_range(1.0, 12.0, 0.25) var keyboard_steer_rate: float = 3.5
 @export var invert_steering: bool = false
 
+# Assetto Corsa-style Mouse Steering (Ctrl+M)
+var mouse_steering_enabled: bool = false
+@export_range(0.0005, 0.01, 0.0001) var mouse_steer_sensitivity: float = 0.0022
+@export var mouse_steer_pedals_enabled: bool = true
+var _mouse_steer_accum: float = 0.0
+var _mouse_throttle: float = 0.0
+var _mouse_brake: float = 0.0
+
 @export var vibration_enabled: bool = true
 @export_range(0.0, 1.5, 0.05) var vibration_strength: float = 1.0
 @export_range(0.0, 2.0, 0.05) var vib_road_scale: float = 1.0
@@ -114,6 +122,19 @@ func _input(event: InputEvent) -> void:
 	if _is_rebinding:
 		_handle_rebind_input(event)
 		return
+
+	# Assetto Corsa-style mouse steering accumulation (only while mouse is captured so UI clicks never steer)
+	if mouse_steering_enabled and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+		if event is InputEventMouseMotion:
+			var mm := event as InputEventMouseMotion
+			var sens := mouse_steer_sensitivity * clampf(steer_sensitivity, 0.25, 2.0)
+			# Godot steering convention: +1 = LEFT, -1 = RIGHT
+			_mouse_steer_accum = clampf(_mouse_steer_accum - mm.relative.x * sens, -1.0, 1.0)
+			active_input_source = "Mouse"
+		elif event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.pressed and mb.button_index == MOUSE_BUTTON_MIDDLE:
+				_mouse_steer_accum = 0.0
 
 	# Track last active input source cleanly without conflicting axes.
 	if event is InputEventJoypadMotion:
@@ -479,8 +500,23 @@ func _get_bound_joy_axis_strength(action_name: String) -> float:
 	return clampf(best, 0.0, 1.0)
 
 
+func set_mouse_steering(enabled: bool) -> void:
+	mouse_steering_enabled = enabled
+	_mouse_steer_accum = 0.0
+	_mouse_throttle = 0.0
+	_mouse_brake = 0.0
+	if enabled:
+		active_input_source = "Mouse"
+	else:
+		active_input_source = "Gamepad" if controller_connected else "Keyboard"
+
+
+func center_mouse_steering() -> void:
+	_mouse_steer_accum = 0.0
+
+
 func update_input(delta: float, speed_kmh: float) -> void:
-	# Steering: keep keyboard and gamepad separate so they never cancel or fight.
+	# Steering: keep mouse, keyboard, and gamepad separate so they never cancel or fight.
 	var kb_steer := _get_action_keyboard_strength("steer_left") - _get_action_keyboard_strength("steer_right")
 	var joy_left := _get_bound_joy_axis_strength("steer_left")
 	var joy_right := _get_bound_joy_axis_strength("steer_right")
@@ -489,7 +525,15 @@ func update_input(delta: float, speed_kmh: float) -> void:
 	var sens_mult := clampf(steer_sensitivity * get_effective_speed_scale(speed_kmh), 0.15, 2.0)
 	var return_mult := lerpf(1.0, sens_mult, 0.35)
 
-	if absf(kb_steer) > 0.01:
+	if mouse_steering_enabled:
+		active_input_source = "Mouse"
+		var mv := -_mouse_steer_accum if invert_steering else _mouse_steer_accum
+		raw_steering = mv
+		# Subtle non-linearity around center for high-speed precision while preserving 1:1 full lock
+		var mouse_gamma := lerpf(1.0, maxf(steer_gamma, 1.0), 0.30)
+		var target_mouse := signf(mv) * pow(absf(mv), mouse_gamma)
+		steering = move_toward(steering, clampf(target_mouse, -1.0, 1.0), delta * 28.0)
+	elif absf(kb_steer) > 0.01:
 		active_input_source = "Keyboard"
 		raw_steering = -kb_steer if invert_steering else kb_steer
 		var target_kb := shape_steering(kb_steer, speed_kmh)
@@ -505,14 +549,24 @@ func update_input(delta: float, speed_kmh: float) -> void:
 		raw_steering = 0.0
 		steering = move_toward(steering, 0.0, delta * steer_return_smoothing * return_mult)
 
-	# Analog triggers + keyboard coexistence via max()
+	# Optional Assetto Corsa mouse pedals (LMB = Throttle, RMB = Brake) when mouse is captured
+	if mouse_steering_enabled and mouse_steer_pedals_enabled and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+		var lmb := 1.0 if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else 0.0
+		var rmb := 1.0 if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 0.0
+		_mouse_throttle = move_toward(_mouse_throttle, lmb, delta * (4.8 if lmb > _mouse_throttle else 8.5))
+		_mouse_brake = move_toward(_mouse_brake, rmb, delta * (5.2 if rmb > _mouse_brake else 9.0))
+	else:
+		_mouse_throttle = move_toward(_mouse_throttle, 0.0, delta * 10.0)
+		_mouse_brake = move_toward(_mouse_brake, 0.0, delta * 10.0)
+
+	# Analog triggers + keyboard + mouse pedals coexistence via max()
 	var joy_throttle := _get_bound_joy_axis_strength("throttle")
 	var kb_throttle := _get_action_keyboard_strength("throttle")
-	throttle = maxf(joy_throttle, kb_throttle)
+	throttle = maxf(maxf(joy_throttle, kb_throttle), _mouse_throttle)
 
 	var joy_brake := _get_bound_joy_axis_strength("brake")
 	var kb_brake := _get_action_keyboard_strength("brake")
-	brake = maxf(joy_brake, kb_brake)
+	brake = maxf(maxf(joy_brake, kb_brake), _mouse_brake)
 
 	var joy_clutch := _get_bound_joy_axis_strength("clutch")
 	var kb_clutch := _get_action_keyboard_strength("clutch")

@@ -368,9 +368,17 @@ func _bind_glb_steering_wheel(inst: Node3D) -> void:
 		else:
 			combined = combined.merge(b)
 
+	var hub_pos := combined.get_center()
+	if "tucson" in config.id:
+		for m in sw_meshes:
+			if "sk_body_bones_101_mi_exhaust3" in m.name.to_lower():
+				var pad_rel := _get_relative_transform(self, m)
+				hub_pos = (pad_rel * m.mesh.get_aabb()).get_center()
+				break
+
 	var hub_pivot := Node3D.new()
 	hub_pivot.name = "GLBSteeringWheelHub"
-	hub_pivot.position = combined.get_center()
+	hub_pivot.position = hub_pos
 	# Tilt hub axis to match typical 22-degree steering column angle
 	hub_pivot.rotation_degrees.x = -22.0
 	add_child(hub_pivot)
@@ -537,9 +545,15 @@ func _build_driver_rig() -> void:
 
 func set_controlled(active: bool) -> void:
 	is_player_controlled = active
+	if not active and input_mgr != null:
+		input_mgr.set_mouse_steering(false)
 	if camera_rig and camera_rig.has_method("set_active"):
 		camera_rig.set_active(active)
 	_sync_driver_visibility()
+
+
+func is_mouse_steering_active() -> bool:
+	return is_player_controlled and input_mgr != null and input_mgr.mouse_steering_enabled
 
 
 func toggle_camera_mode() -> void:
@@ -592,6 +606,17 @@ func reset_upright() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_player_controlled:
 		return
+	# Assetto Corsa-style Ctrl+M toggle for Mouse Steering (checked BEFORE bare 'M' Auto/Man toggle)
+	if event is InputEventKey and event.pressed and not event.echo:
+		var ke := event as InputEventKey
+		var kc := ke.physical_keycode if ke.physical_keycode != 0 else ke.keycode
+		if ke.ctrl_pressed and kc == KEY_M and input_mgr != null:
+			var next_state := not input_mgr.mouse_steering_enabled
+			input_mgr.set_mouse_steering(next_state)
+			if next_state:
+				Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+			get_viewport().set_input_as_handled()
+			return
 	if event.is_action_pressed("shift_up"):
 		drivetrain.request_shift_up()
 	elif event.is_action_pressed("shift_down"):
@@ -1021,12 +1046,18 @@ func _update_handbrake_gesture(raw_pressed: bool, dt: float, speed_kmh: float = 
 
 
 func _update_steering_wheel_visual(steer_norm: float) -> void:
-	# Rotate SteeringWheelPivot & GLB steering wheel hub ±180° around local Z
+	# Realistic lock-to-lock angle from each car's actual steering geometry (max_steer_deg * steering_ratio)
+	# Clamped to [180°, 540°] per side (1.0 to 3.0 turns lock-to-lock)
+	var max_wheel_rad := PI
+	if config != null:
+		var max_wheel_deg := clampf(config.max_steer_deg * config.steering_ratio, 180.0, 540.0)
+		max_wheel_rad = deg_to_rad(max_wheel_deg)
+	var wheel_rot_z := steer_norm * max_wheel_rad
 	var pivot := get_node_or_null("SteeringWheelPivot") as Node3D
 	if pivot:
-		pivot.rotation.z = steer_norm * PI
+		pivot.rotation.z = wheel_rot_z
 	if steering_wheel_node and steering_wheel_node != pivot:
-		steering_wheel_node.rotation = Vector3(_steering_wheel_base_rot.x, _steering_wheel_base_rot.y, steer_norm * PI)
+		steering_wheel_node.rotation = Vector3(_steering_wheel_base_rot.x, _steering_wheel_base_rot.y, wheel_rot_z)
 
 
 func _update_glb_gauge_needles(rpm_val: float, speed_kmh: float) -> void:
