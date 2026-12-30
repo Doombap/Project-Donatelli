@@ -109,14 +109,11 @@ static func compute_forces(
 	var ny := fy_raw / f_max_lat
 	var ellipse_mag := sqrt(nx * nx + ny * ny)
 	if ellipse_mag > 1.0:
-		# Combined slip exceeds grip limit -> scale onto ellipse boundary, giving slightly more
-		# priority to longitudinal drive when spinning under throttle so power-on drifts feel alive!
+		# Combined slip exceeds grip limit -> project cleanly onto the friction ellipse boundary
+		# (no redundant second drop; _eval_brush_1d already models peak-to-slide falloff).
 		var scale_e := 1.0 / ellipse_mag
-		var excess := clampf((sig_total - 3.4) / 4.5, 0.0, 1.0)
-		var drop_long := lerpf(1.0, f_slide_long / f_max_long, excess)
-		var drop_lat := lerpf(1.0, f_slide_lat / f_max_lat, excess)
-		out.force_long = fx_raw * scale_e * drop_long
-		out.force_lat = fy_raw * scale_e * drop_lat
+		out.force_long = fx_raw * scale_e
+		out.force_lat = fy_raw * scale_e
 	else:
 		out.force_long = fx_raw
 		out.force_lat = fy_raw

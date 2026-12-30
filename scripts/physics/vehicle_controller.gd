@@ -19,8 +19,8 @@ signal telemetry_updated(telemetry: Dictionary)
 @export var handbrake_recovery_time_s: float = 0.42 ## Smooth grip recovery duration on release
 
 @export_group("Chassis & Body Roll Tuning")
-@export var com_height_scale: float = 0.78 ## Planted CoM height prevents rollover while allowing visible weight transfer
-@export var anti_roll_scale: float = 0.72 ## Balanced ARB allows natural 3-4 deg cornering roll so car feels heavy
+@export var com_height_scale: float = 0.94 ## Near-real CoM height sells physical weight transfer, dive, squat, and roll
+@export var anti_roll_scale: float = 0.62 ## Allows grounded 2.5-3.5 deg body roll so car feels heavy & keeps inside wheels planted
 @export var spring_stiffness_scale: float = 1.0 ## Multiplier for suspension spring stiffness
 @export var damper_scale: float = 1.0 ## Multiplier for bump & rebound damping
 @export var gamepad_countersteer_assist: bool = true ## Subtle caster self-aligning torque on gamepad during real slides (>8 deg)
@@ -46,7 +46,7 @@ var speed_steer_enabled: bool = true
 var tire_compound: int = 0 ## 0=Street, 1=Semi-Slick, 2=Slick
 const TIRE_COMPOUND_NAMES := ["Street", "Semi-Slick", "Slick"]
 const TIRE_COMPOUND_GRIP := [1.00, 1.16, 1.32]
-const TIRE_COMPOUND_STIFF := [1.00, 1.24, 1.42]
+const TIRE_COMPOUND_STIFF := [1.00, 1.20, 1.28]
 var last_eff_max_steer_deg: float = 34.0
 var abs_active: bool = false
 var tcs_active: bool = false
@@ -54,6 +54,8 @@ var esc_active: bool = false
 var _abs_hold: float = 0.0
 var _tcs_hold: float = 0.0
 var _esc_hold: float = 0.0
+var _abs_pressure: PackedFloat32Array = PackedFloat32Array([1.0, 1.0, 1.0, 1.0])
+var _tcs_cut_state: float = 0.0
 var headlights_on: bool = false
 var handbrake_active: bool = false
 var brake_lights_on: bool = false
@@ -136,12 +138,12 @@ func load_vehicle(preset_key: String) -> void:
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	var com_z := (0.5 - config.weight_distribution_front) * config.wheelbase_m
 	center_of_mass = Vector3(0.0, config.com_height_m * com_height_scale, com_z)
-	# Realistic inertia tensor: mass is concentrated between axles (not uniform bumper-to-bumper brick),
-	# giving crisp, nimble yaw turn-in instead of barge-like resistance.
+	# Realistic inertia tensor: preserves real chassis rotational mass so the car feels heavy & planted
+	# instead of snapping like a weightless kart.
 	inertia = Vector3(
-		mass * (config.height_m * config.height_m + config.length_m * config.length_m) / 12.0 * 0.78,
-		mass * (config.width_m * config.width_m + config.length_m * config.length_m) / 12.0 * 0.62,
-		mass * (config.width_m * config.width_m + config.height_m * config.height_m) / 12.0 * 0.85
+		mass * (config.height_m * config.height_m + config.length_m * config.length_m) / 12.0 * 0.95,
+		mass * (config.width_m * config.width_m + config.length_m * config.length_m) / 12.0 * 0.92,
+		mass * (config.width_m * config.width_m + config.height_m * config.height_m) / 12.0 * 1.00
 	)
 	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	linear_damp = 0.01
@@ -653,21 +655,32 @@ func _physics_process(dt: float) -> void:
 			angular_velocity = angular_velocity.lerp(Vector3.ZERO, clampf(dt * 18.0, 0.0, 1.0))
 		return
 
-	# 2. TCS (Traction Control System) — positive wheelspin only; yields during clutch-kick & drifting!
-	var tcs_cut := 0.0
+	# 2. Closed-loop Smooth TCS (Traction Control System)
+	# Handles longitudinal wheelspin + corner-exit power oversteer; yields during clutch-kick & handbrake.
 	_tcs_hold = maxf(0.0, _tcs_hold - dt)
-	if tcs_enabled and input_throttle > 0.25 and speed_mps > 1.5 and input_handbrake < 0.2 and drivetrain.clutch_kick_boost < 0.05 and input_clutch < 0.1:
+	var target_tcs_cut := 0.0
+	if tcs_enabled and input_throttle > 0.20 and speed_mps > 1.5 and input_handbrake < 0.2 and drivetrain.clutch_kick_boost < 0.05 and input_clutch < 0.1:
 		var max_driven_slip := 0.0
+		var rear_lat_excess := 0.0
 		if config.front_torque_split > 0.05:
 			max_driven_slip = maxf(max_driven_slip, maxf(wheels[0].last_tire_output.slip_ratio, wheels[1].last_tire_output.slip_ratio))
 		if config.rear_torque_split > 0.05:
 			max_driven_slip = maxf(max_driven_slip, maxf(wheels[2].last_tire_output.slip_ratio, wheels[3].last_tire_output.slip_ratio))
+			var max_rear_sa_deg := maxf(absf(rad_to_deg(wheels[2].last_tire_output.slip_angle)), absf(rad_to_deg(wheels[3].last_tire_output.slip_angle)))
+			# Corner-exit power-oversteer contribution when rear tires slide sideways under throttle
+			if max_rear_sa_deg > 6.5 and input_throttle > 0.35:
+				rear_lat_excess = clampf((max_rear_sa_deg - 6.5) * 0.018, 0.0, 0.28)
+		var eff_tcs_slip := max_driven_slip + rear_lat_excess
 		var surf_id := wheels[2].current_surface.surface_id
-		var tcs_thresh := config.tcs_slip_threshold * (1.45 if surf_id in ["dirt", "gravel", "ice"] else 1.0)
-		if max_driven_slip > tcs_thresh:
-			_tcs_hold = 0.08
-			tcs_cut = clampf((max_driven_slip - tcs_thresh) * 1.10, 0.0, 0.36)
-	tcs_active = _tcs_hold > 0.0
+		var tcs_thresh := config.tcs_slip_threshold * (1.35 if surf_id in ["dirt", "gravel", "ice"] else 1.0)
+		if eff_tcs_slip > tcs_thresh:
+			_tcs_hold = 0.09
+			target_tcs_cut = clampf((eff_tcs_slip - tcs_thresh) * 2.60, 0.0, 0.88)
+	# Fast attack to catch wheelspin quickly, smooth recovery to restore power progressively
+	var tcs_rate := 10.0 if target_tcs_cut > _tcs_cut_state else 3.2
+	_tcs_cut_state = move_toward(_tcs_cut_state, target_tcs_cut, dt * tcs_rate)
+	var tcs_cut := _tcs_cut_state
+	tcs_active = (_tcs_hold > 0.0) or (_tcs_cut_state > 0.04)
 
 	# 3. Progressive Rally Handbrake engagement + smooth grip recovery & AWD rear decoupling
 	if input_handbrake > 0.05:
@@ -710,17 +723,42 @@ func _physics_process(dt: float) -> void:
 	var hb_torque := (input_handbrake * config.max_brake_torque_nm * handbrake_rear_brake_torque_mult) if input_handbrake > 0.05 else 0.0
 	var rear_lat_grip_mult := lerpf(1.0, handbrake_rear_lat_grip_mult, _handbrake_state)
 
+	# Closed-loop per-wheel ABS (release / hold / reapply) with cornering slip-angle awareness
 	_abs_hold = maxf(0.0, _abs_hold - dt)
 	var brake_per_wheel := PackedFloat32Array([front_brake_t * 0.5, front_brake_t * 0.5, rear_brake_t * 0.5, rear_brake_t * 0.5])
-	if abs_enabled and eff_brake > 0.15 and speed_mps > 3.0:
+	var abs_micro := sin(Time.get_ticks_msec() * 0.001 * TAU * 15.0) * 0.04
+	if abs_enabled and eff_brake > 0.12 and speed_mps > 2.5:
 		for i in range(4):
-			var sr := wheels[i].last_tire_output.slip_ratio
-			if sr < config.abs_slip_threshold:
-				_abs_hold = 0.16
-				# 15 Hz realistic ABS modulation (holds tire near peak -0.11..-0.15 braking slip)
-				var low_floor := 0.22 if sr < (config.abs_slip_threshold - 0.12) else 0.48
-				var pulse := low_floor if fmod(Time.get_ticks_msec() * 0.001 * 15.0, 1.0) > 0.42 else 0.85
-				brake_per_wheel[i] *= pulse
+			var w = wheels[i]
+			var sr: float = w.last_tire_output.slip_ratio
+			var sa_deg: float = absf(rad_to_deg(w.last_tire_output.slip_angle))
+			# In a corner, tighten ABS threshold slightly to preserve steering authority during trail-braking
+			var corner_w: float = clampf((sa_deg - 4.0) / 8.0, 0.0, 1.0)
+			var eff_thresh: float = config.abs_slip_threshold * lerpf(1.0, 0.72, corner_w)
+			var p: float = _abs_pressure[i]
+
+			if not w.is_grounded:
+				p = move_toward(p, 0.20, dt * 12.0)
+			elif sr < eff_thresh:
+				# Deep lockup drops pressure down to 0.08 so the wheel actually unlocks!
+				var floor_p: float = 0.08 if sr < (eff_thresh - 0.14) else 0.18
+				var release_rate: float = clampf((eff_thresh - sr) * 14.0, 3.0, 18.0)
+				p = maxf(p - release_rate * dt, floor_p)
+				_abs_hold = 0.09
+			elif sr < (eff_thresh + 0.04):
+				# Inside optimal peak braking band -> hold pressure steadily
+				pass
+			else:
+				# Wheel recovered -> smoothly reapply brake pressure
+				p = minf(p + 5.5 * dt, 1.0)
+
+			_abs_pressure[i] = p
+			if p < 0.96:
+				_abs_hold = maxf(_abs_hold, 0.05)
+				brake_per_wheel[i] *= clampf(p + abs_micro, 0.06, 1.0)
+	else:
+		for i in range(4):
+			_abs_pressure[i] = move_toward(_abs_pressure[i], 1.0, dt * 12.0)
 	abs_active = _abs_hold > 0.0
 
 	# 5. Slip-angle-aware speed-sensitive Ackermann steering (data-driven from VehicleConfig;
@@ -733,10 +771,11 @@ func _physics_process(dt: float) -> void:
 	var max_steer_rad := full_lock_rad
 	var body_slip_rad := atan2(local_vel.x, maxf(forward_speed, 1.0)) if (speed_mps > 3.0 and forward_speed > 1.0) else 0.0
 	if speed_steer_enabled:
-		var spd_span := maxf(config.steer_speed_ref_kmh - config.steer_speed_start_kmh, 20.0)
+		var spd_span := maxf(config.steer_speed_ref_kmh - config.steer_speed_start_kmh, 30.0)
 		var spd_t := clampf((speed_kmh_steer - config.steer_speed_start_kmh) / spd_span, 0.0, 1.0)
-		# Motorsport speed-steering envelope: full 34 deg at crawl -> peak-grip angle at 65..125 km/h
-		var curve_t := 1.0 - pow(1.0 - spd_t, 2.2)
+		# Progressive speed-steering envelope: preserves real turning authority in 50-100 km/h corners
+		# while smoothly tightening lock at highway speeds (never chokes hairpin turn-in!)
+		var curve_t := 1.0 - pow(1.0 - spd_t, 1.85)
 		var eff_deg := lerpf(config.max_steer_deg, config.steer_high_speed_deg, curve_t)
 		max_steer_rad = deg_to_rad(eff_deg)
 		# Countersteer unlock: when steering opposite to body slip, expand limit by +|body_slip| up to full lock
@@ -1121,6 +1160,13 @@ func get_telemetry() -> Dictionary:
 		wheel_tel.append({
 			"comp_pct": w.compression / maxf(w.max_travel, 0.01),
 			"fz": w.normal_load,
+			"fx": w.last_tire_output.force_long,
+			"fy": w.last_tire_output.force_lat,
+			"omega": w.angular_velocity,
+			"drive_torque": w.last_drive_torque,
+			"brake_torque": w.last_brake_torque,
+			"grounded": w.is_grounded,
+			"radius": w.radius,
 			"slip_ratio": w.last_tire_output.slip_ratio,
 			"slip_angle_deg": rad_to_deg(w.last_tire_output.slip_angle),
 			"grip_util": w.last_tire_output.grip_utilization,

@@ -15,7 +15,7 @@ enum CamMode { FIRST_PERSON, CHASE_NEAR, CHASE_FAR, HOOD, EXTERIOR_ORBIT }
 
 const MODE_NAMES := ["COCKPIT", "CHASE NEAR", "CHASE FAR", "HOOD", "360 ORBIT"]
 
-@export var horizon_lock: float = 0.65
+@export var horizon_lock: float = 0.48
 
 var mode: CamMode = CamMode.FIRST_PERSON
 var camera: Camera3D
@@ -169,13 +169,13 @@ func _process(dt: float) -> void:
 	var fov_rate := 10.5 if _zoomed else 6.5
 	camera.fov = lerpf(camera.fov, target_fov, clampf(dt * fov_rate, 0.0, 1.0))
 
-	# 2. Spring-damper head physics (stronger longitudinal G-force sells mass & braking dive)
+	# 2. Spring-damper head physics (stronger G-force sway & dive sells real chassis mass)
 	var target_offset := Vector3(
-		clampf(-g_lat * 0.055, -0.10, 0.10),
-		clampf(-absf(g_long) * 0.016, -0.04, 0.02),
-		clampf(-g_long * 0.085, -0.14, 0.14)
+		clampf(-g_lat * 0.075, -0.12, 0.12),
+		clampf(-absf(g_long) * 0.022, -0.05, 0.02),
+		clampf(-g_long * 0.105, -0.16, 0.16)
 	)
-	var spring_acc := (target_offset - _head_offset) * 58.0 - _head_vel * 10.5
+	var spring_acc := (target_offset - _head_offset) * 44.0 - _head_vel * 8.5
 	_head_vel += spring_acc * dt
 	_head_offset += _head_vel * dt
 
@@ -212,7 +212,7 @@ func _process(dt: float) -> void:
 		CamMode.FIRST_PERSON:
 			# Apply per-car seat calibration (Godot -Z is forward, +Y is up)
 			var seat_offset := Vector3(0.0, seat_up_mm * 0.001, -seat_forward_mm * 0.001)
-			camera.position = _config.driver_seat_offset + seat_offset + _head_offset * 0.45 + vib
+			camera.position = _config.driver_seat_offset + seat_offset + _head_offset * 0.72 + vib
 			# AMS2-style cockpit horizon lock: stabilize driver's eyes so dashboard/hood visibly pitches & rolls beneath
 			var b := _vehicle.global_transform.basis
 			var chassis_pitch := asin(clampf(b.z.y, -0.95, 0.95))

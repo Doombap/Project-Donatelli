@@ -20,8 +20,13 @@ var _pad_throttle_bar: ProgressBar
 var _pad_brake_bar: ProgressBar
 var _pad_clutch_bar: ProgressBar
 var _pad_values_label: Label
+const VehicleDebugGizmoScript := preload("res://scripts/tools/vehicle_debug_gizmo.gd")
+const VehicleAnalyzerClientScript := preload("res://scripts/tools/vehicle_analyzer_client.gd")
+
 var _rec_badge: Label
 var _telemetry_logger: TelemetryLogger
+var _analyzer_client: Node
+var _debug_gizmo: Node3D
 var _seat_panel: SeatPositionPanel
 var _mini_pill: PanelContainer
 var _mini_gear: Label
@@ -82,7 +87,7 @@ func _ready() -> void:
 	vb.add_child(_info_label)
 
 	_controls_label = Label.new()
-	_controls_label.text = "[WASD/Pad] Drive  [Shift/X] Clutch  [Space/B] HB  [E/Q or RB/LB] Shift  [M] Auto/Man  [C] Cam  [Z] Zoom  [H] HUD  [F2] Koltuk  [F3] Telemetry  [F7] CarPlay  [F9] Log  [ESC] Online"
+	_controls_label.text = "[WASD/Pad] Drive  [Shift/X] Clutch  [Space/B] HB  [E/Q or RB/LB] Shift  [M] Auto/Man  [C] Cam  [Z] Zoom  [H] HUD  [F2] Koltuk  [F3] Telemetry  [F4] Vectors  [F7] CarPlay  [F9] Log  [ESC] Online"
 	_controls_label.add_theme_font_size_override("font_size", 12)
 	_controls_label.add_theme_color_override("font_color", Color(0.68, 0.76, 0.84))
 	vb.add_child(_controls_label)
@@ -103,6 +108,15 @@ func _ready() -> void:
 	_telemetry_logger.name = "TelemetryLogger"
 	_telemetry_logger.recording_changed.connect(_on_recording_changed)
 	add_child(_telemetry_logger)
+
+	_debug_gizmo = VehicleDebugGizmoScript.new()
+	_debug_gizmo.name = "VehicleDebugGizmo"
+	add_child(_debug_gizmo)
+
+	_analyzer_client = VehicleAnalyzerClientScript.new()
+	_analyzer_client.name = "VehicleAnalyzerClient"
+	_analyzer_client.gizmo = _debug_gizmo
+	add_child(_analyzer_client)
 
 	_seat_panel = SeatPositionPanel.new()
 	_seat_panel.name = "SeatPositionPanel"
@@ -354,6 +368,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				debug_telemetry.visible = not debug_telemetry.visible
 				if debug_telemetry.visible:
 					debug_telemetry.reset_peaks()
+		elif kc == KEY_F4:
+			if _debug_gizmo != null:
+				_debug_gizmo.toggle()
 		elif kc == KEY_F9:
 			if _telemetry_logger != null:
 				_telemetry_logger.toggle_recording()
@@ -372,11 +389,20 @@ func set_active_vehicle(vehicle: VehicleController) -> void:
 	_active_vehicle = vehicle
 	if _telemetry_logger != null:
 		_telemetry_logger.set_vehicle(vehicle)
+	if _analyzer_client != null:
+		_analyzer_client.set_vehicle(vehicle)
+	if _debug_gizmo != null:
+		_debug_gizmo.set_vehicle(vehicle)
 	if _seat_panel != null:
 		_seat_panel.set_vehicle(vehicle)
 
 
 func _on_recording_changed(recording: bool, path: String) -> void:
+	if _analyzer_client != null:
+		if recording:
+			_analyzer_client.start_recording("%s/telemetry.vtel" % path)
+		else:
+			_analyzer_client.stop_recording()
 	if _rec_badge == null:
 		return
 	if recording:

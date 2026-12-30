@@ -20,6 +20,8 @@ const ALL_MANEUVERS: Array[String] = [
 	"braking",
 	"acceleration",
 	"straight_stability",
+	"lift_off",
+	"kerb_bump",
 ]
 
 const MANEUVER_LABELS := {
@@ -31,6 +33,8 @@ const MANEUVER_LABELS := {
 	"braking": "Multi-Speed Braking (60 / 100 / 140 km/h)",
 	"acceleration": "Standing-Start Acceleration (0-100+ km/h)",
 	"straight_stability": "High-Speed Straight Stability (140 km/h)",
+	"lift_off": "Lift-Off Oversteer Torture (80 km/h -> Cut Throttle)",
+	"kerb_bump": "Kerb / Speed-Bump Impact & Settle (70 km/h @ x=120)",
 }
 
 const BENCHMARKS_PATH := "res://data/vehicles/real_world_benchmarks.json"
@@ -42,6 +46,13 @@ var _benchmarks: Dictionary = {}
 var _cancelled: bool = false
 var _is_running: bool = false
 var _hz: int = 120
+var _prev_yaw_rate_sample: float = 0.0
+var _prev_sample_t: float = -1.0
+const VehicleDebugGizmoScript := preload("res://scripts/tools/vehicle_debug_gizmo.gd")
+
+var _visual_capture: bool = false
+var _visual_cam: Camera3D = null
+var _visual_gizmo: Node3D = null
 
 
 func _ready() -> void:
@@ -118,6 +129,32 @@ func setup_proving_ground() -> void:
 
 	_ground_node.add_child(body)
 
+	# Isolated sloped kerb / speed-bump lane at x = 120.0 (zero effect on flat maneuvers at x = 0)
+	var kerb_body := StaticBody3D.new()
+	kerb_body.name = "ProvingGroundKerbBump"
+	kerb_body.collision_layer = 1
+	kerb_body.collision_mask = 0
+	kerb_body.set_meta("surface_id", "kerb")
+	var kcol := CollisionShape3D.new()
+	var kbox := BoxShape3D.new()
+	kbox.size = Vector3(12.0, 0.12, 1.4)
+	kcol.shape = kbox
+	kcol.position = Vector3(120.0, 0.0, -45.0)
+	kcol.rotation_degrees.x = 6.0
+	kerb_body.add_child(kcol)
+	if DisplayServer.get_name() != "headless":
+		var kmi := MeshInstance3D.new()
+		var km := BoxMesh.new()
+		km.size = Vector3(12.0, 0.12, 1.4)
+		kmi.mesh = km
+		kmi.position = Vector3(120.0, 0.0, -45.0)
+		kmi.rotation_degrees.x = 6.0
+		var kmat := StandardMaterial3D.new()
+		kmat.albedo_color = Color(0.88, 0.24, 0.18)
+		kmi.material_override = kmat
+		kerb_body.add_child(kmi)
+	_ground_node.add_child(kerb_body)
+
 
 func spawn_test_car(preset_key: String, overrides: Dictionary = {}) -> VehicleController:
 	if active_car != null and is_instance_valid(active_car):
@@ -137,7 +174,57 @@ func spawn_test_car(preset_key: String, overrides: Dictionary = {}) -> VehicleCo
 	if car.camera_rig and car.camera_rig.camera:
 		car.camera_rig.set_active(false)
 	active_car = car
+	_setup_visual_capture_rig(car)
 	return car
+
+
+func _setup_visual_capture_rig(car: VehicleController) -> void:
+	if _visual_gizmo != null and is_instance_valid(_visual_gizmo):
+		_visual_gizmo.queue_free()
+		_visual_gizmo = null
+	if _visual_cam != null and is_instance_valid(_visual_cam):
+		_visual_cam.queue_free()
+		_visual_cam = null
+	if not _visual_capture or DisplayServer.get_name() == "headless":
+		return
+	_visual_gizmo = VehicleDebugGizmoScript.new()
+	_visual_gizmo.name = "VisualTestGizmo"
+	_visual_gizmo.enabled = true
+	add_child(_visual_gizmo)
+	_visual_gizmo.set_vehicle(car)
+
+	_visual_cam = Camera3D.new()
+	_visual_cam.name = "VisualTestCamera"
+	_visual_cam.fov = 58.0
+	_visual_cam.current = true
+	add_child(_visual_cam)
+	_update_visual_cam(car)
+
+
+func _update_visual_cam(car: VehicleController) -> void:
+	if _visual_cam == null or not is_instance_valid(_visual_cam) or car == null or not is_instance_valid(car):
+		return
+	var offset := car.global_transform.basis * Vector3(3.6, 2.2, 5.8)
+	_visual_cam.global_position = car.global_position + offset
+	_visual_cam.look_at(car.global_position + Vector3(0.0, 0.7, 0.0), Vector3.UP)
+
+
+func _save_visual_shot(log_dir: String, maneuver_id: String, label: String) -> void:
+	if not _visual_capture or DisplayServer.get_name() == "headless" or log_dir.is_empty():
+		return
+	if active_car != null and is_instance_valid(active_car):
+		_update_visual_cam(active_car)
+	var vp := get_viewport()
+	if vp == null or vp.get_texture() == null:
+		return
+	var img := vp.get_texture().get_image()
+	if img == null or img.is_empty():
+		return
+	if img.get_width() > 960:
+		var aspect := float(img.get_height()) / maxf(float(img.get_width()), 1.0)
+		img.resize(960, int(round(960.0 * aspect)), Image.INTERPOLATE_BILINEAR)
+	var abs_path := ProjectSettings.globalize_path("%s/shot_%s_%s.jpg" % [log_dir, maneuver_id, label])
+	img.save_jpg(abs_path, 0.85)
 
 
 func _apply_setup_overrides(car: VehicleController, overrides: Dictionary) -> void:
@@ -250,7 +337,13 @@ func _apply_setup_overrides(car: VehicleController, overrides: Dictionary) -> vo
 
 
 func _reset_car(car: VehicleController, speed_mps: float) -> void:
-	car.global_transform = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.36, 0.0))
+	# Exact static equilibrium spawn height so cars don't slam down from the air on reset!
+	var avg_r := (car.config.front_radius_m + car.config.rear_radius_m) * 0.5
+	var avg_sag := 0.08
+	if car.wheels.size() >= 4:
+		avg_sag = (car.wheels[0]._static_sag + car.wheels[2]._static_sag) * 0.5
+	var eq_y := maxf(avg_r * 0.94 - avg_sag - 0.06, 0.08)
+	car.global_transform = Transform3D(Basis.IDENTITY, Vector3(0.0, eq_y, 0.0))
 	car.linear_velocity = Vector3(0.0, 0.0, -speed_mps)
 	car.angular_velocity = Vector3.ZERO
 	car._prev_global_vel = car.linear_velocity
@@ -337,10 +430,27 @@ func _capture_sample(car: VehicleController, t_sec: float, steer_cmd: float) -> 
 	var lat_g_kin := (car.linear_velocity.length() * car.angular_velocity.y) / 9.81
 	var lat_g := car.local_accel.x / 9.81
 	var long_g := -car.local_accel.z / 9.81
+	var yr := car.angular_velocity.y
+	var yaw_acc := 0.0
+	if _prev_sample_t >= 0.0 and t_sec > _prev_sample_t and (t_sec - _prev_sample_t) < 0.2:
+		yaw_acc = (yr - _prev_yaw_rate_sample) / (t_sec - _prev_sample_t)
+	_prev_yaw_rate_sample = yr
+	_prev_sample_t = t_sec
+
+	if _visual_capture and DisplayServer.get_name() != "headless":
+		_update_visual_cam(car)
 
 	return {
 		"t": t_sec,
 		"speed_kmh": spd_kmh,
+		"v_fwd": v_fwd,
+		"v_lat": v_lat,
+		"pos_x": car.global_position.x,
+		"pos_y": car.global_position.y,
+		"pos_z": car.global_position.z,
+		"throttle": car.input_throttle,
+		"brake": car.input_brake,
+		"handbrake": car.input_handbrake,
 		"steer_cmd": steer_cmd,
 		"steer_in": car.input_steer,
 		"steer_fl_deg": rad_to_deg(ws[0].steer_angle),
@@ -357,6 +467,36 @@ func _capture_sample(car: VehicleController, t_sec: float, steer_cmd: float) -> 
 		"fz_fr": ws[1].normal_load,
 		"fz_rl": ws[2].normal_load,
 		"fz_rr": ws[3].normal_load,
+		"fx_fl": ws[0].last_tire_output.force_long,
+		"fx_fr": ws[1].last_tire_output.force_long,
+		"fx_rl": ws[2].last_tire_output.force_long,
+		"fx_rr": ws[3].last_tire_output.force_long,
+		"fy_fl": ws[0].last_tire_output.force_lat,
+		"fy_fr": ws[1].last_tire_output.force_lat,
+		"fy_rl": ws[2].last_tire_output.force_lat,
+		"fy_rr": ws[3].last_tire_output.force_lat,
+		"om_fl": ws[0].angular_velocity,
+		"om_fr": ws[1].angular_velocity,
+		"om_rl": ws[2].angular_velocity,
+		"om_rr": ws[3].angular_velocity,
+		"dt_fl": ws[0].last_drive_torque,
+		"dt_fr": ws[1].last_drive_torque,
+		"dt_rl": ws[2].last_drive_torque,
+		"dt_rr": ws[3].last_drive_torque,
+		"bt_fl": ws[0].last_brake_torque,
+		"bt_fr": ws[1].last_brake_torque,
+		"bt_rl": ws[2].last_brake_torque,
+		"bt_rr": ws[3].last_brake_torque,
+		"svel_fl": ws[0].compression_vel,
+		"svel_fr": ws[1].compression_vel,
+		"svel_rl": ws[2].compression_vel,
+		"svel_rr": ws[3].compression_vel,
+		"gnd_fl": 1 if ws[0].is_grounded else 0,
+		"gnd_fr": 1 if ws[1].is_grounded else 0,
+		"gnd_rl": 1 if ws[2].is_grounded else 0,
+		"gnd_rr": 1 if ws[3].is_grounded else 0,
+		"rad_f": ws[0].radius,
+		"rad_r": ws[2].radius,
 		"comp_fl": ws[0].compression / maxf(ws[0].max_travel, 0.01),
 		"comp_fr": ws[1].compression / maxf(ws[1].max_travel, 0.01),
 		"comp_rl": ws[2].compression / maxf(ws[2].max_travel, 0.01),
@@ -364,15 +504,19 @@ func _capture_sample(car: VehicleController, t_sec: float, steer_cmd: float) -> 
 		"fy_front": ws[0].last_tire_output.force_lat + ws[1].last_tire_output.force_lat,
 		"fy_rear": ws[2].last_tire_output.force_lat + ws[3].last_tire_output.force_lat,
 		"sr_fl": ws[0].last_tire_output.slip_ratio,
+		"sr_fr": ws[1].last_tire_output.slip_ratio,
 		"sr_rl": ws[2].last_tire_output.slip_ratio,
+		"sr_rr": ws[3].last_tire_output.slip_ratio,
 		"g_lat": lat_g,
 		"g_lat_kin": lat_g_kin,
 		"g_long": long_g,
-		"yaw_rate": car.angular_velocity.y,
+		"yaw_rate": yr,
+		"yaw_acc": yaw_acc,
 		"roll_deg": _roll_deg(car),
 		"pitch_deg": _pitch_deg(car),
 		"abs": 1 if car.abs_active else 0,
 		"tcs": 1 if car.tcs_active else 0,
+		"esc": 1 if car.esc_active else 0,
 		"gear": car.drivetrain.get_gear_label(),
 		"rpm": car.drivetrain.rpm,
 	}
@@ -385,11 +529,22 @@ func _write_maneuver_csv(csv_path: String, samples: Array[Dictionary]) -> void:
 	if f == null:
 		return
 	var cols: Array[String] = [
-		"t", "speed_kmh", "steer_cmd", "steer_in", "steer_fl_deg", "steer_fr_deg", "steer_avg_deg", "caster_deg",
+		"t", "speed_kmh", "v_fwd", "v_lat", "pos_x", "pos_y", "pos_z", "throttle", "brake", "handbrake",
+		"steer_cmd", "steer_in", "steer_fl_deg", "steer_fr_deg", "steer_avg_deg", "caster_deg",
 		"sa_fl", "sa_fr", "sa_rl", "sa_rr", "us_deg", "body_slip_deg",
-		"fz_fl", "fz_fr", "fz_rl", "fz_rr", "comp_fl", "comp_fr", "comp_rl", "comp_rr",
-		"fy_front", "fy_rear", "sr_fl", "sr_rl", "g_lat", "g_lat_kin", "g_long",
-		"yaw_rate", "roll_deg", "pitch_deg", "abs", "tcs", "gear", "rpm",
+		"fz_fl", "fz_fr", "fz_rl", "fz_rr",
+		"fx_fl", "fx_fr", "fx_rl", "fx_rr",
+		"fy_fl", "fy_fr", "fy_rl", "fy_rr",
+		"om_fl", "om_fr", "om_rl", "om_rr",
+		"dt_fl", "dt_fr", "dt_rl", "dt_rr",
+		"bt_fl", "bt_fr", "bt_rl", "bt_rr",
+		"svel_fl", "svel_fr", "svel_rl", "svel_rr",
+		"gnd_fl", "gnd_fr", "gnd_rl", "gnd_rr",
+		"comp_fl", "comp_fr", "comp_rl", "comp_rr",
+		"fy_front", "fy_rear", "sr_fl", "sr_fr", "sr_rl", "sr_rr",
+		"g_lat", "g_lat_kin", "g_long",
+		"yaw_rate", "yaw_acc", "roll_deg", "pitch_deg", "rad_f", "rad_r",
+		"abs", "tcs", "esc", "gear", "rpm",
 	]
 	f.store_line(",".join(cols))
 	for s in samples:
@@ -413,9 +568,10 @@ func _make_timestamp_folder(preset_key: String, tag: String) -> String:
 	return folder
 
 
-func run_suite(preset_key: String, maneuvers: Array[String] = [], overrides: Dictionary = {}, tag: String = "") -> Dictionary:
+func run_suite(preset_key: String, maneuvers: Array[String] = [], overrides: Dictionary = {}, tag: String = "", visual_capture: bool = false) -> Dictionary:
 	_cancelled = false
 	_is_running = true
+	_visual_capture = visual_capture
 	var list: Array[String] = maneuvers if not maneuvers.is_empty() else ALL_MANEUVERS.duplicate()
 	var log_dir := _make_timestamp_folder(preset_key, tag)
 	var car := await spawn_test_car(preset_key, overrides)
@@ -457,6 +613,8 @@ func run_suite(preset_key: String, maneuvers: Array[String] = [], overrides: Dic
 
 func _execute_maneuver(car: VehicleController, preset_key: String, maneuver_id: String, log_dir: String) -> Dictionary:
 	maneuver_started.emit(maneuver_id, preset_key)
+	_prev_sample_t = -1.0
+	_prev_yaw_rate_sample = 0.0
 	var samples: Array[Dictionary] = []
 	var res: Dictionary = {}
 	match maneuver_id:
@@ -476,9 +634,15 @@ func _execute_maneuver(car: VehicleController, preset_key: String, maneuver_id: 
 			res = await _run_acceleration(car, samples)
 		"straight_stability":
 			res = await _run_straight_stability(car, samples)
+		"lift_off":
+			res = await _run_lift_off(car, samples)
+		"kerb_bump":
+			res = await _run_kerb_bump(car, samples)
 		_:
 			res = {"error": "Unknown maneuver: " + maneuver_id}
 
+	if _visual_capture:
+		_save_visual_shot(log_dir, maneuver_id, "peak")
 	if not log_dir.is_empty():
 		_write_maneuver_csv("%s/%s.csv" % [log_dir, maneuver_id], samples)
 	maneuver_completed.emit(maneuver_id, res)
@@ -1044,6 +1208,123 @@ func _run_straight_stability(car: VehicleController, samples: Array[Dictionary])
 		"post_pulse_max_roll_deg": snappedf(max_roll_post, 0.01),
 		"end_steer_center_err_deg": snappedf(steer_err_end, 0.01),
 		"stable": max_yaw_post < 0.08 and heading_deg < 4.5,
+	}
+
+
+# ------------------------------------------------------------------------------
+# 9. LIFT-OFF OVERSTEER TORTURE (80 km/h Cornering -> Abrupt Throttle Cut)
+# ------------------------------------------------------------------------------
+func _run_lift_off(car: VehicleController, samples: Array[Dictionary]) -> Dictionary:
+	var target_mps := 80.0 / 3.6
+	_reset_car(car, target_mps)
+	for _i in range(int(_hz * 0.25)):
+		await get_tree().physics_frame
+
+	var peak_yaw_acc := 0.0
+	var peak_body_slip := 0.0
+	var max_os_deg := 0.0
+	var spun_out := false
+
+	for i in range(int(_hz * 3.8)):
+		if _cancelled:
+			break
+		var t := float(i) / float(_hz)
+		var scmd := clampf(t / 0.85, 0.0, 0.55)
+		var thr := 0.0
+		if t < 2.0:
+			var spd := car.linear_velocity.length()
+			thr = clampf(0.32 + (target_mps - spd) * 0.22, 0.15, 0.85)
+		else:
+			# Abrupt throttle lift mid-corner while holding steady steering
+			thr = 0.0
+		_set_virtual_controls(car, scmd, thr, 0.0)
+		await get_tree().physics_frame
+
+		if i % 2 == 0:
+			var s := _capture_sample(car, t, scmd)
+			samples.append(s)
+			sample_recorded.emit(s)
+			if t >= 1.9:
+				peak_yaw_acc = maxf(peak_yaw_acc, absf(float(s["yaw_acc"])))
+				var bslip := absf(float(s["body_slip_deg"]))
+				peak_body_slip = maxf(peak_body_slip, bslip)
+				max_os_deg = maxf(max_os_deg, -float(s["us_deg"]))
+				if bslip > 35.0:
+					spun_out = true
+
+	return {
+		"peak_yaw_acc_rads2": snappedf(peak_yaw_acc, 0.01),
+		"peak_body_slip_deg": snappedf(peak_body_slip, 0.01),
+		"max_os_deg": snappedf(max_os_deg, 0.01),
+		"spun_out": spun_out,
+	}
+
+
+# ------------------------------------------------------------------------------
+# 10. KERB / SPEED-BUMP IMPACT & SETTLE (70 km/h @ isolated lane x=120)
+# ------------------------------------------------------------------------------
+func _run_kerb_bump(car: VehicleController, samples: Array[Dictionary]) -> Dictionary:
+	var target_mps := 70.0 / 3.6
+	_reset_car(car, target_mps)
+	car.global_position.x = 120.0
+	for _i in range(int(_hz * 0.25)):
+		await get_tree().physics_frame
+
+	var prev_fz := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	for wi in range(4):
+		prev_fz[wi] = car.wheels[wi].normal_load
+	var max_fz_spike := 0.0
+	var bump_stop_hits := 0
+	var cur_air := 0.0
+	var max_air := 0.0
+	var peak_pitch := 0.0
+	var last_unsettled_t := 0.0
+	var passed_bump := false
+
+	for i in range(int(_hz * 4.5)):
+		if _cancelled:
+			break
+		var t := float(i) / float(_hz)
+		var thr := 0.28 if t < 2.2 else 0.0
+		_set_virtual_controls(car, 0.0, thr, 0.0)
+		await get_tree().physics_frame
+
+		var any_air := false
+		for wi in range(4):
+			var w := car.wheels[wi]
+			var dfz := absf(w.normal_load - prev_fz[wi])
+			prev_fz[wi] = w.normal_load
+			if t > 0.3:
+				max_fz_spike = maxf(max_fz_spike, dfz)
+			if (w.compression / maxf(w.max_travel, 0.01)) >= 0.96:
+				bump_stop_hits += 1
+			if not w.is_grounded or w.normal_load < 10.0:
+				any_air = true
+		if any_air and t > 0.3:
+			cur_air += 1.0 / float(_hz)
+			max_air = maxf(max_air, cur_air)
+		else:
+			cur_air = 0.0
+
+		var pitch := absf(_pitch_deg(car))
+		peak_pitch = maxf(peak_pitch, pitch)
+		if car.global_position.z < -46.0:
+			passed_bump = true
+		if passed_bump and pitch > 0.65:
+			last_unsettled_t = t
+
+		if i % 2 == 0:
+			var s := _capture_sample(car, t, 0.0)
+			samples.append(s)
+			sample_recorded.emit(s)
+
+	var settle_time := maxf(0.0, last_unsettled_t - 2.3)
+	return {
+		"max_fz_spike_n": snappedf(max_fz_spike, 1.0),
+		"bump_stop_hits": bump_stop_hits,
+		"max_air_time_s": snappedf(max_air, 0.001),
+		"settle_time_s": snappedf(settle_time, 0.02),
+		"peak_pitch_deg": snappedf(peak_pitch, 0.02),
 	}
 
 

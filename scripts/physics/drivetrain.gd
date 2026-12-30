@@ -240,10 +240,14 @@ func step(
 		# Manual mode: direct full clutch engagement when pedal is released
 		clutch_engagement = move_toward(clutch_engagement, 1.0, dt * 24.0)
 	else:
-		# Auto mode: data-driven launch clutch modulation below ~20 km/h so engine stays in torque band
-		if absf(forward_speed_mps) < 5.5 and eff_throttle > 0.05 and wheel_rpm < 3200.0:
-			var target_launch := lerpf(config.auto_launch_clutch_min, 1.0, clampf(absf(forward_speed_mps) / 5.2, 0.0, 1.0))
-			clutch_engagement = move_toward(clutch_engagement, target_launch, dt * 16.0)
+		# Auto mode: RPM-coupled launch clutch slip keeps engine in its torque/boost band off the line
+		var launch_target_rpm := maxf(config.turbo_full_rpm, 3200.0) if config.aspiration.begins_with("turbo") else clampf(config.redline_rpm * 0.45, 2800.0, 4600.0)
+		if absf(forward_speed_mps) < 8.5 and eff_throttle > 0.25 and wheel_rpm < launch_target_rpm:
+			var rpm_ready := clampf((rpm - (launch_target_rpm - 1100.0)) / 1200.0, 0.0, 1.0)
+			var spd_lock := clampf(absf(forward_speed_mps) / 7.5, 0.0, 1.0)
+			var target_launch := maxf(lerpf(0.06, config.auto_launch_clutch_min, rpm_ready), spd_lock)
+			var cl_rate := 10.0 if target_launch > clutch_engagement else 20.0
+			clutch_engagement = move_toward(clutch_engagement, target_launch, dt * cl_rate)
 		else:
 			clutch_engagement = move_toward(clutch_engagement, 1.0, dt * 18.0)
 

@@ -378,20 +378,18 @@ func reset_speed_steer_curve() -> void:
 	use_custom_speed_curve = false
 
 
-func shape_steering(norm_val: float, speed_kmh: float) -> float:
+func get_effective_speed_scale(speed_kmh: float) -> float:
+	if use_custom_speed_curve and speed_kmh > 0.01:
+		return sample_speed_steer_curve(speed_kmh)
+	return clampf(1.0 / (1.0 + pow(maxf(speed_kmh, 0.0) / 52.0, 1.30)), speed_steer_min_scale, 1.0)
+
+
+func shape_steering(norm_val: float, _speed_kmh: float) -> float:
+	# Sensitivity & speed curve control TURN RATE (speed), NOT max steering lock!
+	# Full stick input (1.0) always reaches full steering angle (1.0).
 	var v := -norm_val if invert_steering else norm_val
-	var curved := signf(v) * pow(absf(v), maxf(steer_gamma, 1.0)) * steer_sensitivity
-	curved = clampf(curved, -1.0, 1.0)
-	if speed_kmh <= 0.01:
-		return curved
-	var speed_scale := 1.0
-	if use_custom_speed_curve:
-		speed_scale = sample_speed_steer_curve(speed_kmh)
-	else:
-		# Gentle inverse-speed steering curve so 120+ km/h corners keep front tires near peak 6-8 deg slip
-		speed_scale = 1.0 / (1.0 + pow(maxf(speed_kmh, 0.0) / 52.0, 1.30))
-		speed_scale = clampf(speed_scale, speed_steer_min_scale, 1.0)
-	return curved * speed_scale
+	var curved := signf(v) * pow(absf(v), maxf(steer_gamma, 1.0))
+	return clampf(curved, -1.0, 1.0)
 
 
 func inject_simulated_axis(axis: int, value: float) -> void:
@@ -488,20 +486,24 @@ func update_input(delta: float, speed_kmh: float) -> void:
 	var joy_right := _get_bound_joy_axis_strength("steer_right")
 	var joy_steer := joy_left - joy_right
 
+	var sens_mult := clampf(steer_sensitivity * get_effective_speed_scale(speed_kmh), 0.15, 2.0)
+	var return_mult := lerpf(1.0, sens_mult, 0.35)
+
 	if absf(kb_steer) > 0.01:
 		active_input_source = "Keyboard"
 		raw_steering = -kb_steer if invert_steering else kb_steer
 		var target_kb := shape_steering(kb_steer, speed_kmh)
-		steering = move_toward(steering, target_kb, delta * keyboard_steer_rate)
+		var kb_rate := keyboard_steer_rate * (sens_mult if absf(target_kb) >= absf(steering) else return_mult)
+		steering = move_toward(steering, target_kb, delta * kb_rate)
 	elif absf(joy_steer) > 0.001:
 		active_input_source = "Gamepad"
 		raw_steering = -joy_steer if invert_steering else joy_steer
 		var target_joy := shape_steering(joy_steer, speed_kmh)
-		var rate := steer_smoothing if absf(target_joy) >= absf(steering) else steer_return_smoothing
+		var rate := (steer_smoothing * sens_mult) if absf(target_joy) >= absf(steering) else (steer_return_smoothing * return_mult)
 		steering = move_toward(steering, target_joy, delta * rate)
 	else:
 		raw_steering = 0.0
-		steering = move_toward(steering, 0.0, delta * steer_return_smoothing)
+		steering = move_toward(steering, 0.0, delta * steer_return_smoothing * return_mult)
 
 	# Analog triggers + keyboard coexistence via max()
 	var joy_throttle := _get_bound_joy_axis_strength("throttle")

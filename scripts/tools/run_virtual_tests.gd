@@ -14,6 +14,7 @@ var _test_arg: String = "all"
 var _tag_arg: String = ""
 var _override_a: Dictionary = {}
 var _override_b: Dictionary = {}
+var _visual_arg: bool = false
 
 
 func _init() -> void:
@@ -28,6 +29,8 @@ func _init() -> void:
 			_override_a = _parse_kv(arg.substr(11))
 		elif arg.begins_with("--ab-override="):
 			_override_b = _parse_kv(arg.substr(14))
+		elif arg == "--visual":
+			_visual_arg = true
 	call_deferred("_run")
 
 
@@ -53,6 +56,10 @@ func _parse_kv(raw: String) -> Dictionary:
 func _run() -> void:
 	await process_frame
 	var runner_script: GDScript = load("res://scripts/tools/virtual_test_runner.gd") as GDScript
+	if runner_script == null or not runner_script.can_instantiate():
+		push_error("Failed to load virtual_test_runner.gd")
+		quit(1)
+		return
 	var runner: Node3D = runner_script.new()
 	runner.name = "VirtualTestRunner"
 	root.add_child(runner)
@@ -80,7 +87,7 @@ func _run() -> void:
 
 	for preset in cars:
 		var tag_a := _tag_arg if _override_b.is_empty() else ((_tag_arg + "_A") if not _tag_arg.is_empty() else "A")
-		var rep_a: Dictionary = await runner.run_suite(preset, tests, _override_a, tag_a)
+		var rep_a: Dictionary = await runner.run_suite(preset, tests, _override_a, tag_a, _visual_arg)
 		_print_report(rep_a)
 
 		if not _override_b.is_empty():
@@ -88,7 +95,7 @@ func _run() -> void:
 			for k in _override_b.keys():
 				merged_b[k] = _override_b[k]
 			var tag_b := (_tag_arg + "_B") if not _tag_arg.is_empty() else "B"
-			var rep_b: Dictionary = await runner.run_suite(preset, tests, merged_b, tag_b)
+			var rep_b: Dictionary = await runner.run_suite(preset, tests, merged_b, tag_b, _visual_arg)
 			_print_report(rep_b)
 			var ab: Dictionary = runner_script.compare_reports(rep_a, rep_b)
 			print("\n  [A/B COMPARISON: %s | Overrides B: %s]" % [preset.to_upper(), str(_override_b)])

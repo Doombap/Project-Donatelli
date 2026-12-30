@@ -33,6 +33,9 @@ var last_tire_output: BrushTireModel.TireOutput = BrushTireModel.TireOutput.new(
 var contact_point: Vector3 = Vector3.ZERO
 var contact_normal: Vector3 = Vector3.UP
 var impact_thump: float = 0.0
+var last_drive_torque: float = 0.0
+var last_brake_torque: float = 0.0
+var last_handbrake_torque: float = 0.0
 var tire_temp_c: float = 55.0
 var tire_temp_i: float = 55.0 ## Inner tread surface (C)
 var tire_temp_m: float = 55.0 ## Middle tread surface (C)
@@ -243,19 +246,21 @@ func update_suspension(dt: float, anti_roll_force: float) -> void:
 	var cast_len := rest_length + radius * 0.06
 	var current_len := hit_fraction * cast_len
 	compression = clampf(rest_length - current_len, 0.0, max_travel)
-	# Smoothed suspension velocity to prevent kerb spike oscillations
-	var raw_comp_vel := clampf((compression - prev_compression) / maxf(dt, 0.0001), -5.0, 5.0)
-	compression_vel = lerpf(compression_vel, raw_comp_vel, clampf(dt * 45.0, 0.0, 1.0))
+	# Smoothed suspension velocity to prevent 120 Hz ShapeCast chatter & kerb spikes
+	var raw_comp_vel := clampf((compression - prev_compression) / maxf(dt, 0.0001), -4.5, 4.5)
+	compression_vel = lerpf(compression_vel, raw_comp_vel, clampf(dt * 28.0, 0.0, 1.0))
 
 	if not was_grounded and compression_vel > 0.65:
 		impact_thump = clampf(compression_vel / 4.0, 0.15, 1.0)
 	elif compression_vel > 1.8:
 		impact_thump = clampf((compression_vel - 1.5) / 4.5, 0.0, 0.9)
 
-	# Hooke's law + asymmetric bump/rebound damping + anti-roll bar
+	# Hooke's law + digressive motorsport bump/rebound damping (blow-off knee at 0.85 m/s) + ARB
 	var f_spring := spring_stiffness * compression
 	var damp_coeff := bump_damping if compression_vel >= 0.0 else rebound_damping
-	var f_damp := damp_coeff * compression_vel
+	var abs_cv := absf(compression_vel)
+	var eff_cv := abs_cv if abs_cv <= 0.85 else (0.85 + (abs_cv - 0.85) * 0.45)
+	var f_damp := damp_coeff * signf(compression_vel) * eff_cv
 	# Smooth progressive quadratic rubber bump-stop (eliminates harsh single-tick load spikes!)
 	var bump_stop := 0.0
 	var bs_start := max_travel * 0.78
@@ -264,7 +269,9 @@ func update_suspension(dt: float, anti_roll_force: float) -> void:
 		bump_stop = (bs_u * bs_u) * spring_stiffness * (max_travel * 0.65)
 
 	var nominal_corner_load := maxf(_static_sag * spring_stiffness, 1500.0)
-	normal_load = clampf(f_spring + f_damp + bump_stop + anti_roll_force, 0.0, nominal_corner_load * 3.4)
+	# Cap high-speed damper force to realistic motorsport blow-off limit (prevents sharp kerb edge spikes)
+	f_damp = clampf(f_damp, -nominal_corner_load * 0.95, nominal_corner_load * 1.15)
+	normal_load = clampf(f_spring + f_damp + bump_stop + anti_roll_force, 0.0, nominal_corner_load * 3.0)
 
 	# Apply suspension force at the strut mount (global_position) so pitch & roll act cleanly on the chassis
 	var force_pos := global_position - _body.global_position
@@ -281,6 +288,9 @@ func update_tire_and_drive(
 	lateral_grip_mult: float = 1.0,
 	throttle_level: float = 0.0
 ) -> void:
+	last_drive_torque = drive_torque
+	last_brake_torque = brake_torque
+	last_handbrake_torque = handbrake_torque
 	steer_angle = (steer_rad if is_steerable else 0.0) + _static_toe_rad
 
 	if not is_grounded:
@@ -364,17 +374,16 @@ func update_tire_and_drive(
 		angular_velocity = 0.0
 		_patch_omega = 0.0
 	else:
-		# Continuous C0 road-reaction-capped wheel integrator (zero on/off wheelspin cliff!):
-		# Within grip limit -> exact gripped implicit solution; above max_road_torque -> excess torque smoothly spins wheel!
-		var omega_gripped := (angular_velocity + (applied_t / _wheel_inertia) * dt + k_imp * free_omega) / (1.0 + k_imp)
-		var t_road_implied := k_tire * (omega_gripped - free_omega)
-		if absf(t_road_implied) <= max_road_torque:
-			angular_velocity = omega_gripped
-		else:
-			var t_road_clamped := signf(t_road_implied) * max_road_torque
-			angular_velocity += ((applied_t - t_road_clamped) / _wheel_inertia) * dt
-			if total_brake > 10.0 and absf(drive_torque) < total_brake and signf(angular_velocity) != brake_sign and absf(v_long) < 1.5:
-				angular_velocity = 0.0
+		# Semi-implicit Newton-linearized wheel integrator coupled directly to BrushTireModel's
+		# actual Fx reaction torque (T_road = Fx * radius), eliminating torque-vs-Fx mismatch
+		# while staying unconditionally stable at 120 Hz:
+		#   I * (w_new - w) / dt = applied_t - (T_road_prev + k_lin * (w_new - w))
+		var t_road_prev := last_tire_output.force_long * radius
+		var k_lin := (1.30 * surf_stiff * normal_load * radius * radius) / maxf(absf(v_long), 2.5)
+		var denom := _wheel_inertia + k_lin * dt
+		angular_velocity += ((applied_t - t_road_prev) * dt) / maxf(denom, 0.1)
+		if total_brake > 10.0 and absf(drive_torque) < total_brake and signf(angular_velocity) != brake_sign and absf(v_long) < 1.5:
+			angular_velocity = 0.0
 
 	angular_velocity = clampf(angular_velocity, -260.0, 260.0)
 	# Longitudinal carcass compliance (~0.075m relaxation length smooths launch/shift wind-up without starving torque)
