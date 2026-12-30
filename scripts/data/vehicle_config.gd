@@ -125,6 +125,7 @@ const PRESET_PATHS := {
 	"civic": "res://data/vehicles/honda_civic_ek9_type_r.json",
 	"supra": "res://data/vehicles/toyota_gr_supra_2025.json",
 	"impreza": "res://data/vehicles/subaru_impreza_22b_sti_1998.json",
+	"tucson": "res://data/vehicles/hyundai_tucson_phev_2025.json",
 }
 
 
@@ -355,6 +356,10 @@ func _compute_suspension_defaults() -> void:
 		# Supra has a lower roofline & deeper Recaro bucket; raise eyes slightly and sit further back
 		eye_y_local = height_m * 0.84 - 0.19
 		seat_z = 0.46
+	elif "tucson" in id:
+		# LHD SUV seating position (higher eye point, slightly further forward)
+		eye_y_local = height_m * 0.76 - 0.16
+		seat_z = 0.22
 	driver_seat_offset = Vector3(seat_x, eye_y_local, seat_z)
 	steering_wheel_offset = Vector3(seat_x, eye_y_local - 0.18, seat_z - 0.44)
 	dashboard_offset = Vector3(seat_x, eye_y_local - 0.14, seat_z - 0.66)

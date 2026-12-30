@@ -83,6 +83,7 @@ func _ready() -> void:
 		{"key": "civic", "label": "Civic EK9 (FWD)"},
 		{"key": "supra", "label": "GR Supra (RWD)"},
 		{"key": "impreza", "label": "Impreza 22B (AWD)"},
+		{"key": "tucson", "label": "Tucson PHEV (SUV)"},
 	]:
 		var btn := Button.new()
 		btn.text = item["label"]

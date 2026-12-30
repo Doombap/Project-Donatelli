@@ -197,7 +197,7 @@ func _build_wheels() -> void:
 	var half_tf := config.track_front_m * 0.5
 	var half_tr := config.track_rear_m * 0.5
 	var mount_y := config.suspension_rest_length_m + 0.06
-	var has_glb := ResourceLoader.exists(config.model_path)
+	var has_glb := ResourceLoader.exists(config.model_path) or FileAccess.file_exists(ProjectSettings.globalize_path(config.model_path))
 
 	var specs := [
 		{"name": "WheelFL", "pos": Vector3(-half_tf, mount_y, -half_wb), "front": true, "left": true, "steer": true},
@@ -224,16 +224,25 @@ func _load_visual_model() -> void:
 	model_root.name = "ModelRoot"
 	add_child(model_root)
 
+	var inst: Node3D = null
 	if ResourceLoader.exists(config.model_path):
 		var scene_res = load(config.model_path)
 		if scene_res is PackedScene:
-			var inst: Node3D = scene_res.instantiate()
-			model_root.add_child(inst)
-			_normalize_model_bounds(inst)
-			_bind_glb_steering_wheel(inst)
-			_bind_glb_wheels(inst)
-			_bind_glb_gauges(inst)
-			return
+			inst = scene_res.instantiate() as Node3D
+	if inst == null:
+		var abs_glb: String = ProjectSettings.globalize_path(config.model_path)
+		if FileAccess.file_exists(abs_glb):
+			var gltf := GLTFDocument.new()
+			var state := GLTFState.new()
+			if gltf.append_from_file(abs_glb, state) == OK:
+				inst = gltf.generate_scene(state) as Node3D
+	if inst != null:
+		model_root.add_child(inst)
+		_normalize_model_bounds(inst)
+		_bind_glb_steering_wheel(inst)
+		_bind_glb_wheels(inst)
+		_bind_glb_gauges(inst)
+		return
 
 	# Fallback stylized chassis block if GLB missing
 	var fallback := MeshInstance3D.new()
@@ -330,7 +339,16 @@ func _bind_glb_steering_wheel(inst: Node3D) -> void:
 	while not stack.is_empty():
 		var n: Node = stack.pop_back()
 		var lname := n.name.to_lower()
-		if n is MeshInstance3D and n.mesh and ("steeringwheel" in lname or "steering_wheel" in lname or "steer_wheel" in lname):
+		var is_tucson_sw := (
+			"tucson" in config.id
+			and (
+				"sk_body_bones_101_mi_exhaust1" in lname
+				or "sk_body_bones_101_mi_exhaust2" in lname
+				or "sk_body_bones_101_mi_exhaust3" in lname
+				or "sk_body_bones_101_mi_exhaust4" in lname
+			)
+		)
+		if n is MeshInstance3D and n.mesh and ("steeringwheel" in lname or "steering_wheel" in lname or "steer_wheel" in lname or is_tucson_sw):
 			sw_meshes.append(n)
 		for c in n.get_children():
 			stack.append(c)
@@ -388,7 +406,8 @@ func _bind_glb_wheels(inst: Node3D) -> void:
 			var is_wheel_part := (
 				not under_skeleton
 				and ("wheel" in combined_name or "tyre" in combined_name or "tire" in combined_name
-				or "rim" in combined_name or "brakedisc" in combined_name or "rotor" in combined_name)
+				or "rim" in combined_name or "brakedisc" in combined_name or "rotor" in combined_name
+				or "ani_disc" in combined_name)
 				and not ("steering" in combined_name or "steer_wheel" in combined_name
 				or "calliper" in combined_name or "caliper" in combined_name)
 			)

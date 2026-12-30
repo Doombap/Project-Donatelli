@@ -153,6 +153,11 @@ func mount_on_vehicle(vehicle: VehicleController) -> void:
 		unit.position = Vector3(0.0, dash.y - 0.04, dash.z + 0.04)
 		unit.rotation_degrees = Vector3(-8.0, -12.0, 0.0)
 		unit.scale = Vector3(0.82, 0.82, 0.82)
+	elif "tucson" in vid_id:
+		# 2025 Tucson PHEV panoramic right-hand infotainment display (LHD)
+		unit.position = Vector3(-0.025, 0.992, -0.575)
+		unit.rotation_degrees = Vector3(-4.0, -4.0, 0.0)
+		unit.scale = Vector3(0.96, 0.72, 0.80)
 	else:
 		unit.position = Vector3(0.0, dash.y - 0.08, dash.z + 0.05)
 		unit.rotation_degrees = Vector3(-10.0, 12.0 if is_rhd else -12.0, 0.0)

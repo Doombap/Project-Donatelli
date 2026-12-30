@@ -41,6 +41,10 @@ func setup(vehicle: VehicleController, cfg: VehicleConfig) -> void:
 			_fo_player.downpipe_mode = 1
 			_fo_player.gearbox_sound_mode = 1
 			_fo_player.gearbox_whine = 0.06
+		elif "tucson" in cfg.id or "hyundai" in cfg.id:
+			_fo_player.downpipe_mode = 0
+			_fo_player.gearbox_sound_mode = 0
+			_fo_player.gearbox_whine = 0.03
 		else:
 			_fo_player.downpipe_mode = 1
 			_fo_player.gearbox_sound_mode = 1
@@ -63,6 +67,8 @@ func _resolve_preset_path(id_str: String) -> String:
 		return PRESET_DIR + "subaru_impreza_22b_sti_1998.json"
 	if "supra" in id_str:
 		return PRESET_DIR + "toyota_gr_supra_mk5_2023.json"
+	if "tucson" in id_str or "hyundai" in id_str:
+		return PRESET_DIR + "hyundai_tucson_16t_2025.json"
 	return PRESET_DIR + "honda_civic_eg6_sir2_1992.json"
 
 

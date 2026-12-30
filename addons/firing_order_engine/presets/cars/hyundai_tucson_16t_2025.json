@@ -1,0 +1,259 @@
+{
+  "id": "hyundai_tucson_16t_2025",
+  "make": "Hyundai",
+  "model": "Tucson 1.6 T-GDI 7DCT",
+  "year": 2025,
+  "class": "SUV",
+  "curb_mass_kg": 1585.0,
+  "weight_distribution_front": 0.58,
+  "wheelbase_m": 2.68,
+  "track_front_m": 1.615,
+  "track_rear_m": 1.622,
+  "cg_height_m": 0.64,
+  "top_speed_kmh": 194.0,
+  "powertrain": {
+    "configuration": "1.6L Smartstream T-GDI Turbo I4 (G4FP)",
+    "displacement_l": 1.598,
+    "peak_power_hp": 158.0,
+    "peak_power_rpm": 5500.0,
+    "peak_torque_nm": 265.0,
+    "peak_torque_rpm": 1500.0,
+    "redline_rpm": 6500.0,
+    "idle_rpm": 750.0,
+    "drivetrain": "FWD",
+    "transmission_type": "7-Speed Dry DCT (D7UF1)",
+    "gear_ratios": [
+      3.929,
+      2.318,
+      1.505,
+      1.07,
+      0.822,
+      0.651,
+      0.531
+    ],
+    "final_drive": 4.857,
+    "torque_curve": [
+      {
+        "rpm": 750.0,
+        "torque_nm": 120.0
+      },
+      {
+        "rpm": 1150.0,
+        "torque_nm": 210.0
+      },
+      {
+        "rpm": 1500.0,
+        "torque_nm": 265.0
+      },
+      {
+        "rpm": 3500.0,
+        "torque_nm": 265.0
+      },
+      {
+        "rpm": 4500.0,
+        "torque_nm": 265.0
+      },
+      {
+        "rpm": 5500.0,
+        "torque_nm": 204.0
+      },
+      {
+        "rpm": 6500.0,
+        "torque_nm": 168.0
+      }
+    ]
+  },
+  "tires": {
+    "front": "235/55R18",
+    "rear": "235/55R18",
+    "rolling_radius_m": 0.351,
+    "peak_grip_g": 0.83
+  },
+  "aero": {
+    "drag_coeff": 0.33,
+    "frontal_area_m2": 2.68,
+    "downforce_coeff": 0.0
+  },
+  "brakes": {
+    "front_rotor_mm": 325.0,
+    "rear_rotor_mm": 300.0,
+    "max_decel_g": 0.9,
+    "brake_bias_front": 0.68
+  },
+  "suspension": {
+    "front_type": "MacPherson Strut",
+    "rear_type": "Multi-Link",
+    "front_spring_n_mm": 34.0,
+    "rear_spring_n_mm": 36.0,
+    "front_damper_ratio": 0.31,
+    "rear_damper_ratio": 0.33,
+    "ride_height_mm": 170.0,
+    "travel_mm": 185.0
+  },
+  "engine": {
+    "name": "Hyundai Tucson 1.6 T-GDI (2025)",
+    "blurb": "SUV | 1.6L Smartstream T-GDI I4 (G4FP) | 160 PS (158 hp) | 265 Nm | 1585 kg | FWD",
+    "kind": "four_stroke",
+    "diesel": false,
+    "reduction_start": true,
+    "start_loud": 1.9,
+    "start_clatter": 0.0,
+    "starter_gear": 1.0,
+    "starter_decay": 0.0,
+    "fade_crank": false,
+    "sprag_start": false,
+    "case_level": 0.72,
+    "cold_turns": 0.0,
+    "start_open": 0.16,
+    "start_bypass": 0.0,
+    "bypass_rev": 0.0,
+    "bypass_hold": 2.0,
+    "bypass_close": 0.0,
+    "start_hiss": 0.85,
+    "start_fast": 400.0,
+    "start_flare": 0.18,
+    "pump_injector": false,
+    "cyl": [
+      {
+        "fire_deg": 0.0,
+        "bank": 0,
+        "header_len": 0.42,
+        "header": -1
+      },
+      {
+        "fire_deg": 180.0,
+        "bank": 0,
+        "header_len": 0.46,
+        "header": -1
+      },
+      {
+        "fire_deg": 360.0,
+        "bank": 0,
+        "header_len": 0.44,
+        "header": -1
+      },
+      {
+        "fire_deg": 540.0,
+        "bank": 0,
+        "header_len": 0.48,
+        "header": -1
+      }
+    ],
+    "litres": 1.598,
+    "bore_stroke": 0.849,
+    "compression": 10.5,
+    "rod_ratio": 1.72,
+    "idle": 750.0,
+    "redline": 6500.0,
+    "inertia": 0.135,
+    "breath": 1.02,
+    "evo": 130.0,
+    "evc": 374.0,
+    "ivo": 346.0,
+    "ivc": 588.0,
+    "walls": 1.05,
+    "friction": 0.96,
+    "burn_var": 0.025,
+    "burn_dur": 54.0,
+    "header_dia": 0.04,
+    "exhaust": [
+      {
+        "len": 0.24,
+        "dia": 0.052,
+        "loss_hz": 2900.0,
+        "gain": 0.8
+      },
+      {
+        "len": 2.15,
+        "dia": 0.06,
+        "loss_hz": 5800.0,
+        "gain": 0.94
+      },
+      {
+        "len": 0.52,
+        "dia": 0.165,
+        "loss_hz": 2000.0,
+        "gain": 0.86
+      },
+      {
+        "len": 0.42,
+        "dia": 0.055,
+        "loss_hz": 6200.0,
+        "gain": 0.93
+      }
+    ],
+    "cross_after": -1,
+    "cross_mix": 0.0,
+    "steep": 0.88,
+    "top_rasp": 0.65,
+    "ex_noise": 0.72,
+    "idle_hiss": 0.7,
+    "intake_hiss": 0.75,
+    "turbo_hiss": 0.78,
+    "air_hz": 9800.0,
+    "deep": 0.95,
+    "puffs": 0.82,
+    "chatter": 0.0,
+    "runner_len": 0.34,
+    "plenum": 3.2,
+    "duct_len": 0.52,
+    "blown": "turbo",
+    "boost_bar": 1.15,
+    "spool": 1.05,
+    "whistle": 0.72,
+    "bov": "blow_off",
+    "plain": false,
+    "bare": 0.0,
+    "crackle": 0.04,
+    "brake_crackle": 0.25,
+    "catalyst": 0.65,
+    "ex_level": 0.78,
+    "in_level": 0.3,
+    "mech_level": 0.14,
+    "gear_whine": 0.0,
+    "dry_clutch": 0.0,
+    "block": [
+      820.0,
+      1780.0,
+      3400.0
+    ],
+    "mass": 1585.0,
+    "vmax": 194.0,
+    "gears": 7,
+    "spread": 7.4,
+    "shift_time": 0.11,
+    "grip": 0.83,
+    "squeal": 0.9,
+    "pedal_time": 0.22,
+    "gear_ratios": [],
+    "final_drive": 0.0,
+    "wheel_radius_m": 0.351,
+    "drag_coeff": 0.0,
+    "frontal_area_m2": 0.0,
+    "drivetrain": "FWD",
+    "weight_dist_front": 0.58,
+    "wheelbase_m": 2.68,
+    "cg_height_m": 0.64,
+    "max_brake_decel_g": 0.9
+  },
+  "data_sources": [
+    "Hyundai Motor Europe / Turkey 2025 Tucson (NX4 Facelift) 1.6 T-GDI 160 PS 7DCT specs",
+    "Hyundai Smartstream G1.6 T-GDI (G4FP) engine architecture data",
+    "Hyundai-Kia D7UF1 7-speed DCT gear ratios (normalized to single 4.857 final drive)",
+    "Meenic/firing-order (MIT License) acoustic waveguide model parameters"
+  ],
+  "estimated_fields": [
+    "weight_distribution_front",
+    "cg_height_m",
+    "aero.frontal_area_m2",
+    "aero.downforce_coeff",
+    "tires.peak_grip_g",
+    "brakes.front_rotor_mm",
+    "brakes.rear_rotor_mm",
+    "brakes.max_decel_g",
+    "brakes.brake_bias_front",
+    "suspension.* (spring rates, damper ratios, ride height, travel)",
+    "powertrain.torque_curve (flat 265 Nm plateau 1500-4500 rpm, tapered to 5500 rpm peak power)",
+    "engine.* (acoustic waveguide lengths, valve timing, catalyst/muffler tuning, boost_bar 1.15 bar)"
+  ]
+}

@@ -39,6 +39,7 @@ func _ready() -> void:
 	_spawn_paddock_vehicle("civic", spawn_origin + spawn_basis * Vector3(-lateral, 0.55, 0.0), spawn_yaw_deg)
 	_spawn_paddock_vehicle("supra", spawn_origin + spawn_basis * Vector3(0.0, 0.55, 0.0), spawn_yaw_deg)
 	_spawn_paddock_vehicle("impreza", spawn_origin + spawn_basis * Vector3(lateral, 0.55, 0.0), spawn_yaw_deg)
+	_spawn_paddock_vehicle("tucson", spawn_origin + spawn_basis * Vector3(lateral * 2.0, 0.65, 0.0), spawn_yaw_deg)
 
 	# 3. Spawn OnFootPlayer in front of the paddock cars
 	player = OnFootPlayer.new()

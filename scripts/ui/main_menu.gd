@@ -50,6 +50,12 @@ const CARS: Array[Dictionary] = [
 		"sub": "FWD · B16B VTEC · 185 HP · Helical LSD",
 		"tag": "FWD",
 	},
+	{
+		"id": "tucson",
+		"name": "2025 Hyundai Tucson Plug-in Hybrid",
+		"sub": "AWD · 1.6T PHEV · 268 HP · 6AT",
+		"tag": "SUV",
+	},
 ]
 
 const ACCENT: Color = Color(0.96, 0.52, 0.14)

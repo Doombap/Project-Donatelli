@@ -1,6 +1,6 @@
 {
     "version":  1,
-    "count":  60,
+    "count":  61,
     "cars":  [
                  {
                      "id":  "aprilia_rsv4_rf_2017",
@@ -151,6 +151,12 @@
                      "name":  null,
                      "class":  "Hot Hatch",
                      "file":  "cars/hyundai_i30n_2022.json"
+                 },
+                 {
+                     "id":  "hyundai_tucson_16t_2025",
+                     "name":  null,
+                     "class":  "SUV",
+                     "file":  "cars/hyundai_tucson_16t_2025.json"
                  },
                  {
                      "id":  "jeep_grand_cherokee_trackhawk_2021",
