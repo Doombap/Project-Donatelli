@@ -362,6 +362,9 @@ func _push_tuning_context(vehicle: VehicleController) -> void:
 			"brake_bias": cfg.front_brake_bias,
 			"tire_compound": vehicle.tire_compound,
 		}
+	var audio_st: Dictionary = {}
+	if vehicle.audio_controller != null and vehicle.audio_controller.has_method("get_audio_state"):
+		audio_st = vehicle.audio_controller.get_audio_state()
 	var steer_sens: float = 1.0
 	var use_custom_curve: bool = false
 	var curve_ys: Array[float] = [1.0, 0.90, 0.72, 0.54, 0.40]
@@ -390,6 +393,11 @@ func _push_tuning_context(vehicle: VehicleController) -> void:
 		"max_boost_bar": cfg.turbo_max_boost_bar,
 		"brake_bias": cfg.front_brake_bias,
 		"tire_compound": vehicle.tire_compound,
+		"audio_downpipe": int(audio_st.get("downpipe_mode", 0)),
+		"audio_bov_mode": int(audio_st.get("turbo_bov_mode", 1 if has_turbo else 0)),
+		"audio_gearbox_mode": int(audio_st.get("gearbox_mode", 0)),
+		"audio_gearbox_whine": float(audio_st.get("gearbox_whine", 0.0)),
+		"audio_volume": float(audio_st.get("master_volume", 0.95)),
 	})
 
 
@@ -455,10 +463,29 @@ func _on_tuning_changed(key: String, value: float) -> void:
 			cfg.center_dccd_lock = clampf(value, 0.0, 1.0)
 		"max_boost_bar":
 			cfg.turbo_max_boost_bar = clampf(value, 0.6, 1.6)
+			if _active_vehicle.audio_controller != null and _active_vehicle.audio_controller.has_method("set_turbo_tuning"):
+				_active_vehicle.audio_controller.set_turbo_tuning(true, cfg.turbo_max_boost_bar)
 		"brake_bias":
 			cfg.front_brake_bias = clampf(value, 0.55, 0.75)
 		"tire_compound":
 			_active_vehicle.set_tire_compound(int(round(value)))
+		"audio_downpipe":
+			if _active_vehicle.audio_controller != null and _active_vehicle.audio_controller.has_method("set_downpipe_mode"):
+				_active_vehicle.audio_controller.set_downpipe_mode(int(round(value)))
+		"audio_bov_mode":
+			if _active_vehicle.audio_controller != null and _active_vehicle.audio_controller.has_method("set_turbo_tuning"):
+				_active_vehicle.audio_controller.set_turbo_tuning(true, cfg.turbo_max_boost_bar, -1.0, -1.0, int(round(value)))
+		"audio_gearbox_mode":
+			if _active_vehicle.audio_controller != null and _active_vehicle.audio_controller.has_method("set_gearbox_sound"):
+				var st_gb: Dictionary = _active_vehicle.audio_controller.get_audio_state()
+				_active_vehicle.audio_controller.set_gearbox_sound(int(round(value)), float(st_gb.get("gearbox_whine", 0.0)))
+		"audio_gearbox_whine":
+			if _active_vehicle.audio_controller != null and _active_vehicle.audio_controller.has_method("set_gearbox_sound"):
+				var st_gw: Dictionary = _active_vehicle.audio_controller.get_audio_state()
+				_active_vehicle.audio_controller.set_gearbox_sound(int(st_gw.get("gearbox_mode", 0)), clampf(value, 0.0, 2.0))
+		"audio_volume":
+			if _active_vehicle.audio_controller != null and _active_vehicle.audio_controller.has_method("set_master_volume"):
+				_active_vehicle.audio_controller.set_master_volume(clampf(value, 0.0, 2.0))
 
 
 func _on_tuning_reset() -> void:
@@ -475,6 +502,8 @@ func _on_tuning_reset() -> void:
 	cfg.turbo_max_boost_bar = float(def["max_boost_bar"])
 	cfg.front_brake_bias = float(def["brake_bias"])
 	_active_vehicle.set_tire_compound(int(def.get("tire_compound", 0)))
+	if _active_vehicle.audio_controller != null and _active_vehicle.audio_controller.has_method("reset_audio_tuning"):
+		_active_vehicle.audio_controller.reset_audio_tuning()
 	_push_tuning_context(_active_vehicle)
 
 

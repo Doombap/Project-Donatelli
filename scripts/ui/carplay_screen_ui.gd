@@ -113,6 +113,14 @@ var _tune_boost_val: Label
 var _tune_bias_slider: HSlider
 var _tune_bias_val: Label
 var _tune_tire_btns: Array[Button] = []
+var _tune_dp_btns: Array[Button] = []
+var _tune_bov_row: VBoxContainer
+var _tune_bov_btns: Array[Button] = []
+var _tune_gb_btns: Array[Button] = []
+var _tune_whine_slider: HSlider
+var _tune_whine_val: Label
+var _tune_vol_slider: HSlider
+var _tune_vol_val: Label
 var _tune_reset_btn: Button
 var _tune_syncing: bool = false
 
@@ -541,6 +549,19 @@ func set_tuning_context(info: Dictionary) -> void:
 	_tune_bias_val.text = "%d%% Ön" % int(round(bias * 100.0))
 	var tc_idx := int(info.get("tire_compound", 0))
 	_update_tire_compound_btns(tc_idx)
+	_update_chip_group(_tune_dp_btns, int(info.get("audio_downpipe", 0)))
+	if _tune_bov_row:
+		_tune_bov_row.visible = has_turbo
+	_update_chip_group(_tune_bov_btns, int(info.get("audio_bov_mode", 0)))
+	_update_chip_group(_tune_gb_btns, int(info.get("audio_gearbox_mode", 0)))
+	if _tune_whine_slider:
+		var wh := float(info.get("audio_gearbox_whine", 0.0))
+		_tune_whine_slider.value = wh * 100.0
+		_tune_whine_val.text = "%d%%" % int(round(wh * 100.0))
+	if _tune_vol_slider:
+		var vol := float(info.get("audio_volume", 0.95))
+		_tune_vol_slider.value = vol * 100.0
+		_tune_vol_val.text = "%d%%" % int(round(vol * 100.0))
 	_tune_syncing = false
 
 
@@ -559,8 +580,12 @@ func _update_feel_mode_btns(active_idx: int) -> void:
 
 
 func _update_tire_compound_btns(active_idx: int) -> void:
-	for i in range(_tune_tire_btns.size()):
-		var b := _tune_tire_btns[i]
+	_update_chip_group(_tune_tire_btns, active_idx)
+
+
+func _update_chip_group(btns: Array[Button], active_idx: int) -> void:
+	for i in range(btns.size()):
+		var b := btns[i]
 		var on := (i == active_idx)
 		var sn := StyleBoxFlat.new()
 		sn.bg_color = Color(0.92, 0.48, 0.14) if on else Color(0.14, 0.17, 0.22)
@@ -1450,19 +1475,19 @@ func _build_tuning_app(parent: Control) -> Control:
 	_tune_unsupported_lbl.add_theme_color_override("font_color", Color(0.72, 0.62, 0.44))
 	outer.add_child(_tune_unsupported_lbl)
 
-	# 2-Column Automotive Setup Grid
+	# 3-Column Automotive Setup Grid
 	_tune_grid = HBoxContainer.new()
 	_tune_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_tune_grid.add_theme_constant_override("separation", 22)
+	_tune_grid.add_theme_constant_override("separation", 18)
 	outer.add_child(_tune_grid)
 
-	# Left card: Electronic Assists
-	var left_card := _make_card(22)
-	left_card.custom_minimum_size = Vector2(360, 0)
+	# Column 1: Electronic Assists
+	var left_card := _make_card(20)
+	left_card.custom_minimum_size = Vector2(305, 0)
 	_tune_grid.add_child(left_card)
 
 	var lvb := VBoxContainer.new()
-	lvb.add_theme_constant_override("separation", 18)
+	lvb.add_theme_constant_override("separation", 16)
 	left_card.add_child(lvb)
 
 	var l_hdr := Label.new()
@@ -1483,20 +1508,20 @@ func _build_tuning_app(parent: Control) -> Control:
 	lvb.add_child(l_sp)
 
 	var note := Label.new()
-	note.text = "Değişiklikler anlık olarak araç fiziğine uygulanır."
+	note.text = "Değişiklikler anlık olarak araç fiziğine ve ses motoruna uygulanır."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD
 	note.add_theme_font_size_override("font_size", 13)
 	note.add_theme_color_override("font_color", Color(0.55, 0.60, 0.68))
 	lvb.add_child(note)
 
-	# Right card: Drivetrain / Engine / Brake Sliders
-	var right_card := _make_card(22)
+	# Column 2: Drivetrain / Engine / Brake Sliders
+	var right_card := _make_card(20)
 	right_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tune_grid.add_child(right_card)
 
 	var rvb := VBoxContainer.new()
 	rvb.alignment = BoxContainer.ALIGNMENT_CENTER
-	rvb.add_theme_constant_override("separation", 34)
+	rvb.add_theme_constant_override("separation", 24)
 	right_card.add_child(rvb)
 
 	var r_hdr := Label.new()
@@ -1566,6 +1591,129 @@ func _build_tuning_app(parent: Control) -> Control:
 	_update_tire_compound_btns(0)
 	tc_vb.add_child(tc_hb)
 	rvb.add_child(tc_vb)
+
+	# Column 3: Exhaust & Sound (Firing Order)
+	var aud_card := _make_card(20)
+	aud_card.custom_minimum_size = Vector2(360, 0)
+	_tune_grid.add_child(aud_card)
+
+	var avb := VBoxContainer.new()
+	avb.add_theme_constant_override("separation", 14)
+	aud_card.add_child(avb)
+
+	var aud_hdr := Label.new()
+	aud_hdr.text = "EGZOZ & SES (FIRING ORDER)"
+	aud_hdr.add_theme_font_size_override("font_size", 14)
+	aud_hdr.add_theme_color_override("font_color", Color(0.95, 0.56, 0.20))
+	avb.add_child(aud_hdr)
+
+	var dp_vb := VBoxContainer.new()
+	dp_vb.add_theme_constant_override("separation", 5)
+	var dp_lbl := Label.new()
+	dp_lbl.text = "Downpipe"
+	dp_lbl.add_theme_font_size_override("font_size", 13)
+	dp_lbl.add_theme_color_override("font_color", Color(0.84, 0.88, 0.94))
+	dp_vb.add_child(dp_lbl)
+	var dp_hb := HBoxContainer.new()
+	dp_hb.add_theme_constant_override("separation", 6)
+	_tune_dp_btns.clear()
+	var dp_names: Array[String] = ["Stock", "Hi-Flow", "Catless"]
+	for di in range(dp_names.size()):
+		var db := Button.new()
+		db.text = dp_names[di]
+		db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		db.custom_minimum_size = Vector2(0, 34)
+		db.add_theme_font_size_override("font_size", 12)
+		var c_di := di
+		db.pressed.connect(func():
+			_update_chip_group(_tune_dp_btns, c_di)
+			if not _tune_syncing:
+				tuning_changed.emit("audio_downpipe", float(c_di))
+		)
+		dp_hb.add_child(db)
+		_tune_dp_btns.append(db)
+	dp_vb.add_child(dp_hb)
+	avb.add_child(dp_vb)
+
+	_tune_bov_row = VBoxContainer.new()
+	_tune_bov_row.add_theme_constant_override("separation", 5)
+	var bov_lbl := Label.new()
+	bov_lbl.text = "Blow-Off Valve (BOV)"
+	bov_lbl.add_theme_font_size_override("font_size", 13)
+	bov_lbl.add_theme_color_override("font_color", Color(0.84, 0.88, 0.94))
+	_tune_bov_row.add_child(bov_lbl)
+	var bov_hb := HBoxContainer.new()
+	bov_hb.add_theme_constant_override("separation", 5)
+	_tune_bov_btns.clear()
+	var bov_names: Array[String] = ["Yok", "BOV", "Flutter", "Dual"]
+	for bi in range(bov_names.size()):
+		var bb := Button.new()
+		bb.text = bov_names[bi]
+		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bb.custom_minimum_size = Vector2(0, 34)
+		bb.add_theme_font_size_override("font_size", 12)
+		var c_bi := bi
+		bb.pressed.connect(func():
+			_update_chip_group(_tune_bov_btns, c_bi)
+			if not _tune_syncing:
+				tuning_changed.emit("audio_bov_mode", float(c_bi))
+		)
+		bov_hb.add_child(bb)
+		_tune_bov_btns.append(bb)
+	_tune_bov_row.add_child(bov_hb)
+	avb.add_child(_tune_bov_row)
+
+	var gb_vb := VBoxContainer.new()
+	gb_vb.add_theme_constant_override("separation", 5)
+	var gb_lbl := Label.new()
+	gb_lbl.text = "Şanzıman Sesi"
+	gb_lbl.add_theme_font_size_override("font_size", 13)
+	gb_lbl.add_theme_color_override("font_color", Color(0.84, 0.88, 0.94))
+	gb_vb.add_child(gb_lbl)
+	var gb_hb := HBoxContainer.new()
+	gb_hb.add_theme_constant_override("separation", 6)
+	_tune_gb_btns.clear()
+	var gb_names: Array[String] = ["Helical", "Sport", "Dogbox"]
+	for gi in range(gb_names.size()):
+		var gb := Button.new()
+		gb.text = gb_names[gi]
+		gb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gb.custom_minimum_size = Vector2(0, 34)
+		gb.add_theme_font_size_override("font_size", 12)
+		var c_gi := gi
+		gb.pressed.connect(func():
+			_update_chip_group(_tune_gb_btns, c_gi)
+			if not _tune_syncing:
+				tuning_changed.emit("audio_gearbox_mode", float(c_gi))
+		)
+		gb_hb.add_child(gb)
+		_tune_gb_btns.append(gb)
+	gb_vb.add_child(gb_hb)
+	avb.add_child(gb_vb)
+
+	var a_sp := Control.new()
+	a_sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	avb.add_child(a_sp)
+
+	var wh_pack := _make_slider_row("Şanzıman Whine", 0.0, 100.0, 5.0, 10.0, "10%", Color(0.95, 0.54, 0.16))
+	_tune_whine_slider = wh_pack[1]
+	_tune_whine_val = wh_pack[2]
+	_tune_whine_slider.value_changed.connect(func(v: float):
+		_tune_whine_val.text = "%d%%" % int(round(v))
+		if not _tune_syncing:
+			tuning_changed.emit("audio_gearbox_whine", v / 100.0)
+	)
+	avb.add_child(wh_pack[0])
+
+	var vol_pack := _make_slider_row("Motor Sesi", 0.0, 150.0, 5.0, 95.0, "95%", Color(0.95, 0.54, 0.16))
+	_tune_vol_slider = vol_pack[1]
+	_tune_vol_val = vol_pack[2]
+	_tune_vol_slider.value_changed.connect(func(v: float):
+		_tune_vol_val.text = "%d%%" % int(round(v))
+		if not _tune_syncing:
+			tuning_changed.emit("audio_volume", v / 100.0)
+	)
+	avb.add_child(vol_pack[0])
 
 	return outer
 

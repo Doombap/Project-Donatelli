@@ -66,9 +66,30 @@ func load_preset(path: String) -> Dictionary:
 		engine_node.load_preset_json(txt)
 	return _preset_data
 
-func set_drive_state(rpm: float, throttle: float, speed_kmh: float, limiter: bool, ignition: bool = true) -> void:
+func set_drive_state(rpm: float, throttle: float, speed_kmh: float, limiter: bool, ignition: bool = true, glide_s: float = 0.025) -> void:
 	if engine_node != null:
-		engine_node.set_external_drive(rpm, throttle, speed_kmh, limiter, ignition, 0.025)
+		engine_node.set_external_drive(rpm, throttle, speed_kmh, limiter, ignition, glide_s)
+
+func set_volume(volume: float) -> void:
+	master_volume = clampf(volume, 0.0, 2.0)
+	if engine_node != null:
+		engine_node.set_volume(master_volume)
+
+func set_exhaust_parts(cat: int, mid: int, muffler: int, exit_mode: int, metal: int, intake: int) -> void:
+	if engine_node != null:
+		engine_node.set_exhaust_parts(cat, mid, muffler, exit_mode, metal, intake)
+
+func get_preset_name() -> String:
+	return String(engine_node.get_preset_name()) if engine_node != null else ""
+
+func get_rpm() -> float:
+	return engine_node.get_rpm() if engine_node != null else 0.0
+
+func get_redline() -> float:
+	return engine_node.get_redline() if engine_node != null else 0.0
+
+func get_idle_rpm() -> float:
+	return engine_node.get_idle_rpm() if engine_node != null else 0.0
 
 func trigger_shift_clunk(strength: float = 8.0) -> void:
 	if engine_node != null:

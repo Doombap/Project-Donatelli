@@ -35,6 +35,7 @@ extends Resource
 # Engine
 @export var engine_code: String = "B16B"
 @export var aspiration: String = "NA_VTEC"
+@export var firing_order_preset: String = "" ## Optional override id from addons/firing_order_engine/presets/cars/
 @export var idle_rpm: float = 850.0
 @export var redline_rpm: float = 8400.0
 @export var peak_power_kw: float = 136.0
@@ -154,6 +155,7 @@ static func load_from_json(json_path: String) -> VehicleConfig:
 	cfg.id = str(data.get("id", cfg.id))
 	cfg.display_name = str(data.get("display_name", cfg.display_name))
 	cfg.model_path = str(data.get("model_path", cfg.model_path))
+	cfg.firing_order_preset = str(data.get("firing_order_preset", cfg.firing_order_preset))
 
 	var dt: Dictionary = data.get("drivetrain", {})
 	cfg.drivetrain_layout = str(dt.get("layout", cfg.drivetrain_layout))

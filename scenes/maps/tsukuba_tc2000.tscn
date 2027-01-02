@@ -1,20 +1,20 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://lmj13rdlwiy"]
 
-[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
-[ext_resource type="Script" path="res://addons/road-generator/nodes/road_manager.gd" id="2_rm"]
-[ext_resource type="Script" path="res://addons/road-generator/nodes/road_container.gd" id="3_rc"]
-[ext_resource type="Script" path="res://addons/road-generator/nodes/road_point.gd" id="4_rp"]
-[ext_resource type="Script" path="res://addons/road-generator/connectors/terrain3d_road_connector.gd" id="5_conn"]
-[ext_resource type="Script" path="res://scripts/world/tsukuba_track_builder.gd" id="6_builder"]
+[ext_resource type="Script" uid="uid://ciom2st8kgdk8" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://bxp3i4cnonh8y" path="res://addons/road-generator/nodes/road_manager.gd" id="2_rm"]
+[ext_resource type="Script" uid="uid://cph7euje06kel" path="res://addons/road-generator/nodes/road_container.gd" id="3_rc"]
+[ext_resource type="Script" uid="uid://difs1qg4mpcpw" path="res://addons/road-generator/nodes/road_point.gd" id="4_rp"]
+[ext_resource type="Script" uid="uid://dg25avte7aket" path="res://addons/road-generator/connectors/terrain3d_road_connector.gd" id="5_conn"]
+[ext_resource type="Script" uid="uid://cademx3roqvxr" path="res://scripts/world/tsukuba_track_builder.gd" id="6_builder"]
 [ext_resource type="Terrain3DMaterial" path="res://scenes/maps/tsukuba_terrain_data/material.tres" id="7_t3dmat"]
-[ext_resource type="Terrain3DAssets" path="res://scenes/maps/tsukuba_terrain_data/assets.tres" id="8_t3dassets"]
-[ext_resource type="StandardMaterial3D" path="res://scenes/maps/tsukuba_terrain_data/tsukuba_asphalt.tres" id="9_asphalt"]
+[ext_resource type="Terrain3DAssets" uid="uid://lqlo8c10jc2y" path="res://scenes/maps/tsukuba_terrain_data/assets.tres" id="8_t3dassets"]
+[ext_resource type="Material" path="res://scenes/maps/tsukuba_terrain_data/tsukuba_asphalt.tres" id="9_asphalt"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat_tsukuba"]
 sky_top_color = Color(0.22, 0.45, 0.78, 1)
-sky_horizon_color = Color(0.74, 0.82, 0.90, 1)
+sky_horizon_color = Color(0.74, 0.82, 0.9, 1)
 ground_bottom_color = Color(0.18, 0.24, 0.16, 1)
-ground_horizon_color = Color(0.68, 0.75, 0.80, 1)
+ground_horizon_color = Color(0.68, 0.75, 0.8, 1)
 sun_angle_max = 26.0
 
 [sub_resource type="Sky" id="Sky_tsukuba"]
@@ -31,224 +31,220 @@ fog_light_color = Color(0.75, 0.82, 0.89, 1)
 fog_density = 0.00045
 fog_sky_affect = 0.15
 
-[node name="TsukubaTC2000" type="Node3D"]
+[node name="TsukubaTC2000" type="Node3D" unique_id=985418061]
 script = ExtResource("1_main")
 load_test_world = false
-spawn_origin = Vector3(-190.354, 5.150, 57.384)
+spawn_origin = Vector3(-190.354, 5.15, 57.384)
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1893991718]
 environment = SubResource("Env_tsukuba")
 
-[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1499031702]
 transform = Transform3D(0.766044, -0.454519, 0.454519, 0, 0.707107, 0.707107, -0.642788, -0.541675, 0.541675, 0, 90, 0)
 light_color = Color(1, 0.96, 0.88, 1)
 light_energy = 1.35
 shadow_enabled = true
 
-[node name="Terrain3D" type="Terrain3D" parent="."]
+[node name="Terrain3D" type="Terrain3D" parent="." unique_id=1955329662]
 data_directory = "res://scenes/maps/tsukuba_terrain_data"
 material = ExtResource("7_t3dmat")
 assets = ExtResource("8_t3dassets")
 collision_mode = 3
 displacement_sharpness = 0.5
-show_checkered = false
 top_level = true
 metadata/_edit_lock_ = true
 
-[node name="RoadManager" type="Node3D" parent="."]
+[node name="RoadManager" type="Node3D" parent="." unique_id=1449954408]
 script = ExtResource("2_rm")
 
-[node name="Road_Tsukuba" type="Node3D" parent="RoadManager"]
+[node name="Road_Tsukuba" type="Node3D" parent="RoadManager" unique_id=1701049928]
 script = ExtResource("3_rc")
 material_resource = ExtResource("9_asphalt")
 density = 2.0
 
-[node name="TP_01" type="Node3D" parent="RoadManager/Road_Tsukuba"]
-transform = Transform3D(-1.000000, 0, 0.000000, 0, 1, 0, -0.000000, 0, -1.000000, -190.354, 5.000, 164.098)
+[node name="TP_01" type="Node3D" parent="RoadManager/Road_Tsukuba" unique_id=635991612]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -190.354, 5, 164.098)
 script = ExtResource("4_rp")
 traffic_dir = Array[int]([2, 2, 2])
 lanes = Array[int]([2, 4, 2])
-lane_width = 4.4
 prior_mag = 21.766
-next_mag = 62.000
+next_mag = 62.0
+lane_width = 4.4
 prior_pt_init = NodePath("../TP_16")
 next_pt_init = NodePath("../TP_02")
 
-[node name="TP_02" type="Node3D" parent="RoadManager/Road_Tsukuba"]
-transform = Transform3D(-1.000000, 0, 0.000000, 0, 1, 0, -0.000000, 0, -1.000000, -190.354, 5.200, -216.609)
+[node name="TP_02" type="Node3D" parent="RoadManager/Road_Tsukuba" unique_id=448522504]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -190.354, 5.2, -216.609)
 script = ExtResource("4_rp")
 traffic_dir = Array[int]([2, 2, 2])
 lanes = Array[int]([2, 4, 2])
-lane_width = 4.4
-prior_mag = 62.000
+prior_mag = 62.0
 next_mag = 32.187
+lane_width = 4.4
 prior_pt_init = NodePath("../TP_01")
 next_pt_init = NodePath("../TP_03")
 
-[node name="TP_03" type="Node3D" parent="RoadManager/Road_Tsukuba"]
-transform = Transform3D(-0.196116, 0, 0.980581, 0, 1, 0, -0.980581, 0, -0.196116, -137.842, 5.500, -295.377)
+[node name="TP_03" type="Node3D" parent="RoadManager/Road_Tsukuba" unique_id=2039985834]
+transform = Transform3D(-0.196116, 0, 0.980581, 0, 1, 0, -0.980581, 0, -0.196116, -137.842, 5.5, -295.377)
 script = ExtResource("4_rp")
 traffic_dir = Array[int]([2, 2, 2])
 lanes = Array[int]([2, 4, 2])
-lane_width = 4.4
 prior_mag = 32.187
 next_mag = 32.187
+lane_width = 4.4
 prior_pt_init = NodePath("../TP_02")
 next_pt_init = NodePath("../TP_04")
 
-[node name="TP_04" type="Node3D" parent="RoadManager/Road_Tsukuba"]
-transform = Transform3D(0.776534, 0, 0.630075, 0, 1, 0, -0.630075, 0, 0.776534, -59.075, 5.600, -242.865)
+[node name="TP_04" type="Node3D" parent="RoadManager/Road_Tsukuba" unique_id=1136914095]
+transform = Transform3D(0.776534, 0, 0.630075, 0, 1, 0, -0.630075, 0, 0.776534, -59.075, 5.6, -242.865)
 script = ExtResource("4_rp")
 traffic_dir = Array[int]([2, 2, 2])
 lanes = Array[int]([2, 4, 2])
-lane_width = 4.4
 prior_mag = 32.187
 next_mag = 36.055
+lane_width = 4.4
 prior_pt_init = NodePath("../TP_03")
 next_pt_init = NodePath("../TP_05")
 
-[node name="TP_05" type="Node3D" parent="RoadManager/Road_Tsukuba"]
-transform = Transform3D(0.712139, 0, 0.702038, 0, 1, 0, -0.702038, 0, 0.712139, -19.692, 5.800, -144.406)
+[node name="TP_05" type="Node3D" parent="RoadManager/Road_Tsukuba" unique_id=606043467]
+transform = Transform3D(0.712139, 0, 0.702038, 0, 1, 0, -0.702038, 0, 0.712139, -19.692, 5.8, -144.406)
 script = ExtResource("4_rp")
 traffic_dir = Array[int]([2, 2, 2])
 lanes = Array[int]([2, 4, 2])
-lane_width = 4.4
 prior_mag = 36.055
 next_mag = 29.013
+lane_width = 4.4
 prior_pt_init = NodePath("../TP_04")
 next_pt_init = NodePath("../TP_06")
 
-[node name="TP_06" type="Node3D" parent="RoadManager/Road_Tsukuba"]
-transform = Transform3D(0.481845, 0, 0.876257, 0, 1, 0, -0.876257, 0, 0.481845, 59.075, 5.900, -111.587)
+[node name="TP_06" type="Node3D" parent="RoadManager/Road_Tsukuba" unique_id=832467765]
+transform = Transform3D(0.481845, 0, 0.876257, 0, 1, 0, -0.876257, 0, 0.481845, 59.075, 5.9, -111.587)
 script = ExtResource("4_rp")
 traffic_dir = Array[int]([2, 2, 2])
 lanes = Array[int]([2, 4, 2])
-lane_width = 4.4
 prior_mag = 29.013
 next_mag = 27.242
+lane_width = 4.4
 prior_pt_init = NodePath("../TP_05")
 next_pt_init = NodePath("../TP_07")
 
-[node name="TP_07" type="Node3D" parent="RoadManager/Road_Tsukuba"]
-transform = Transform3D(0.999488, 0, 0.032002, 0, 1, 0, -0.032002, 0, 0.999488, 124.715, 6.000, -65.639)
+[node name="TP_07" type="Node3D" parent="RoadManager/Road_Tsukuba" unique_id=1042523806]
+transform = Transform3D(0.999488, 0, 0.032002, 0, 1, 0, -0.032002, 0, 0.999488, 124.715, 6, -65.639)
 script = ExtResource("4_rp")
 traffic_dir = Array[int]([2, 2, 2])
 lanes = Array[int]([2, 4, 2])
-lane_width = 4.4
 prior_mag = 27.242
-next_mag = 28.580
+next_mag = 28.58
+lane_width = 4.4
 prior_pt_init = NodePath("../TP_06")
 next_pt_init = NodePath("../TP_08")
 
-[node name="TP_08" type="Node3D" parent="RoadManager/Road_Tsukuba"]
-transform = Transform3D(0.558532, 0, -0.829483, 0, 1, 0, 0.829483, 0, 0.558532, 59.075, 5.700, -13.128)
+[node name="TP_08" type="Node3D" parent="RoadManager/Road_Tsukuba" unique_id=50455988]
+transform = Transform3D(0.558532, 0, -0.829483, 0, 1, 0, 0.829483, 0, 0.558532, 59.075, 5.7, -13.128)
 script = ExtResource("4_rp")
 traffic_dir = Array[int]([2, 2, 2])
 lanes = Array[int]([2, 4, 2])
-lane_width = 4.4
-prior_mag = 28.580
+prior_mag = 28.58
 next_mag = 25.578
+lane_width = 4.4
 prior_pt_init = NodePath("../TP_07")
 next_pt_init = NodePath("../TP_09")
 
-[node name="TP_09" type="Node3D" parent="RoadManager/Road_Tsukuba"]
-transform = Transform3D(0.998132, 0, -0.061092, 0, 1, 0, 0.061092, 0, 0.998132, -6.564, 5.400, 23.630)
+[node name="TP_09" type="Node3D" parent="RoadManager/Road_Tsukuba" unique_id=1658016367]
+transform = Transform3D(0.998132, 0, -0.061092, 0, 1, 0, 0.061092, 0, 0.998132, -6.564, 5.4, 23.63)
 script = ExtResource("4_rp")
 traffic_dir = Array[int]([2, 2, 2])
 lanes = Array[int]([2, 4, 2])
-lane_width = 4.4
 prior_mag = 25.578
-next_mag = 33.210
+next_mag = 33.21
+lane_width = 4.4
 prior_pt_init = NodePath("../TP_08")
 next_pt_init = NodePath("../TP_10")
 
-[node name="TP_10" type="Node3D" parent="RoadManager/Road_Tsukuba"]
-transform = Transform3D(0.378889, 0, 0.925442, 0, 1, 0, -0.925442, 0, 0.378889, 72.203, 5.300, 81.393)
+[node name="TP_10" type="Node3D" parent="RoadManager/Road_Tsukuba" unique_id=52444891]
+transform = Transform3D(0.378889, 0, 0.925442, 0, 1, 0, -0.925442, 0, 0.378889, 72.203, 5.3, 81.393)
 script = ExtResource("4_rp")
 traffic_dir = Array[int]([2, 2, 2])
 lanes = Array[int]([2, 4, 2])
-lane_width = 4.4
-prior_mag = 33.210
+prior_mag = 33.21
 next_mag = 49.615
+lane_width = 4.4
 prior_pt_init = NodePath("../TP_09")
 next_pt_init = NodePath("../TP_11")
 
-[node name="TP_11" type="Node3D" parent="RoadManager/Road_Tsukuba"]
-transform = Transform3D(0.373098, 0, 0.927792, 0, 1, 0, -0.927792, 0, 0.373098, 216.609, 5.100, 102.397)
+[node name="TP_11" type="Node3D" parent="RoadManager/Road_Tsukuba" unique_id=779541769]
+transform = Transform3D(0.373098, 0, 0.927792, 0, 1, 0, -0.927792, 0, 0.373098, 216.609, 5.1, 102.397)
 script = ExtResource("4_rp")
 traffic_dir = Array[int]([2, 2, 2])
 lanes = Array[int]([2, 4, 2])
-lane_width = 4.4
 prior_mag = 49.615
 next_mag = 38.396
+lane_width = 4.4
 prior_pt_init = NodePath("../TP_10")
 next_pt_init = NodePath("../TP_12")
 
-[node name="TP_12" type="Node3D" parent="RoadManager/Road_Tsukuba"]
-transform = Transform3D(0.993945, 0, 0.109883, 0, 1, 0, -0.109883, 0, 0.993945, 308.504, 4.900, 168.036)
+[node name="TP_12" type="Node3D" parent="RoadManager/Road_Tsukuba" unique_id=968824801]
+transform = Transform3D(0.993945, 0, 0.109883, 0, 1, 0, -0.109883, 0, 0.993945, 308.504, 4.9, 168.036)
 script = ExtResource("4_rp")
 traffic_dir = Array[int]([2, 2, 2])
 lanes = Array[int]([2, 4, 2])
-lane_width = 4.4
 prior_mag = 38.396
 next_mag = 40.144
+lane_width = 4.4
 prior_pt_init = NodePath("../TP_11")
 next_pt_init = NodePath("../TP_13")
 
-[node name="TP_13" type="Node3D" parent="RoadManager/Road_Tsukuba"]
-transform = Transform3D(0.443610, 0, -0.896220, 0, 1, 0, 0.896220, 0, 0.443610, 229.737, 4.800, 255.993)
+[node name="TP_13" type="Node3D" parent="RoadManager/Road_Tsukuba" unique_id=647347888]
+transform = Transform3D(0.44361, 0, -0.89622, 0, 1, 0, 0.89622, 0, 0.44361, 229.737, 4.8, 255.993)
 script = ExtResource("4_rp")
 traffic_dir = Array[int]([2, 2, 2])
 lanes = Array[int]([2, 4, 2])
-lane_width = 4.4
 prior_mag = 40.144
-next_mag = 62.000
+next_mag = 62.0
+lane_width = 4.4
 prior_pt_init = NodePath("../TP_12")
 next_pt_init = NodePath("../TP_14")
 
-[node name="TP_14" type="Node3D" parent="RoadManager/Road_Tsukuba"]
-transform = Transform3D(0.013100, 0, -0.999914, 0, 1, 0, 0.999914, 0, 0.013100, -19.692, 4.900, 275.685)
+[node name="TP_14" type="Node3D" parent="RoadManager/Road_Tsukuba" unique_id=376944294]
+transform = Transform3D(0.0131, 0, -0.999914, 0, 1, 0, 0.999914, 0, 0.0131, -19.692, 4.9, 275.685)
 script = ExtResource("4_rp")
 traffic_dir = Array[int]([2, 2, 2])
 lanes = Array[int]([2, 4, 2])
-lane_width = 4.4
-prior_mag = 62.000
+prior_mag = 62.0
 next_mag = 42.462
+lane_width = 4.4
 prior_pt_init = NodePath("../TP_13")
 next_pt_init = NodePath("../TP_15")
 
-[node name="TP_15" type="Node3D" parent="RoadManager/Road_Tsukuba"]
-transform = Transform3D(-0.321616, 0, -0.946870, 0, 1, 0, 0.946870, 0, -0.321616, -144.406, 5.000, 269.121)
+[node name="TP_15" type="Node3D" parent="RoadManager/Road_Tsukuba" unique_id=1955461722]
+transform = Transform3D(-0.321616, 0, -0.94687, 0, 1, 0, 0.94687, 0, -0.321616, -144.406, 5, 269.121)
 script = ExtResource("4_rp")
 traffic_dir = Array[int]([2, 2, 2])
 lanes = Array[int]([2, 4, 2])
-lane_width = 4.4
 prior_mag = 42.462
 next_mag = 25.999
+lane_width = 4.4
 prior_pt_init = NodePath("../TP_14")
 next_pt_init = NodePath("../TP_16")
 
-[node name="TP_16" type="Node3D" parent="RoadManager/Road_Tsukuba"]
-transform = Transform3D(-0.939602, 0, -0.342268, 0, 1, 0, 0.342268, 0, -0.939602, -207.420, 5.000, 225.799)
+[node name="TP_16" type="Node3D" parent="RoadManager/Road_Tsukuba" unique_id=1465672880]
+transform = Transform3D(-0.939602, 0, -0.342268, 0, 1, 0, 0.342268, 0, -0.939602, -207.42, 5, 225.799)
 script = ExtResource("4_rp")
 traffic_dir = Array[int]([2, 2, 2])
 lanes = Array[int]([2, 4, 2])
-lane_width = 4.4
 prior_mag = 25.999
 next_mag = 21.766
+lane_width = 4.4
 prior_pt_init = NodePath("../TP_15")
 next_pt_init = NodePath("../TP_01")
 
-[node name="RoadTerrain3DConnector" type="Node" parent="." node_paths=PackedStringArray("road_manager", "terrain")]
+[node name="RoadTerrain3DConnector" type="Node" parent="." unique_id=999240546 node_paths=PackedStringArray("terrain", "road_manager")]
 script = ExtResource("5_conn")
-road_manager = NodePath("../RoadManager")
 terrain = NodePath("../Terrain3D")
-auto_refresh = true
+road_manager = NodePath("../RoadManager")
 offset = -0.18
 
-[node name="TsukubaTrackBuilder" type="Node3D" parent="."]
+[node name="TsukubaTrackBuilder" type="Node3D" parent="." unique_id=578426789]
 script = ExtResource("6_builder")
-terrain_path = NodePath("../Terrain3D")
-road_container_path = NodePath("../RoadManager/Road_Tsukuba")
-start_finish_x = -190.354
 start_finish_z = 39.384
+start_finish_x = -190.354
