@@ -6,6 +6,12 @@ extends Control
 
 const MAPS: Array[Dictionary] = [
 	{
+		"name": "Bolu Dağı 1:1 (D-100 & O-4)",
+		"sub": "Gerçek Uydu DEM + OSM · Tünel & Viyadükler",
+		"path": "res://scenes/maps/bolu_dagi.tscn",
+		"tag": "GERÇEK",
+	},
+	{
 		"name": "Tsukuba Circuit TC2000",
 		"sub": "1:1 Japon Pisti · 2,044 m · Canlı Tur Sayacı",
 		"path": "res://scenes/maps/tsukuba_tc2000.tscn",

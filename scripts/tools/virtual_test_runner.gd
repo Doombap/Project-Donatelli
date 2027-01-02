@@ -362,6 +362,8 @@ func _reset_car(car: VehicleController, speed_mps: float) -> void:
 		target_g = mini(2, car.config.gear_ratios.size())
 
 	car.drivetrain.auto_shift = true
+	if car.has_method("set_feel_mode"):
+		car.set_feel_mode(0) # Always benchmark pure 1:1 SIM physics!
 	car.drivetrain.gear = target_g
 	car.drivetrain.is_shifting = false
 	car.drivetrain.shift_timer = 0.0

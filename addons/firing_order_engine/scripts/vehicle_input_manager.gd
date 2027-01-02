@@ -59,6 +59,7 @@ var speed_steer_curve: PackedVector2Array = PackedVector2Array([
 @export_range(1.0, 30.0, 0.5) var steer_smoothing: float = 8.0
 @export_range(1.0, 40.0, 0.5) var steer_return_smoothing: float = 14.0
 @export_range(1.0, 12.0, 0.25) var keyboard_steer_rate: float = 3.5
+@export var initial_bite_boost: float = 1.85 ## Extra turn-in speed in the first ~45% of steering throw
 @export var invert_steering: bool = false
 
 # Assetto Corsa-style Mouse Steering (Ctrl+M)
@@ -551,13 +552,15 @@ func update_input(delta: float, speed_kmh: float) -> void:
 		active_input_source = "Keyboard"
 		raw_steering = -kb_steer if invert_steering else kb_steer
 		var target_kb := shape_steering(kb_steer, speed_kmh)
-		var kb_rate := keyboard_steer_rate * (sens_mult if absf(target_kb) >= absf(steering) else return_mult)
+		var bite_kb := lerpf(initial_bite_boost, 1.0, smoothstep(0.10, 0.48, absf(steering))) if absf(target_kb) >= absf(steering) else 1.0
+		var kb_rate := keyboard_steer_rate * (sens_mult * bite_kb if absf(target_kb) >= absf(steering) else return_mult)
 		steering = move_toward(steering, target_kb, delta * kb_rate)
 	elif absf(joy_steer) > 0.001:
 		active_input_source = "Gamepad"
 		raw_steering = -joy_steer if invert_steering else joy_steer
 		var target_joy := shape_steering(joy_steer, speed_kmh)
-		var rate := (steer_smoothing * sens_mult) if absf(target_joy) >= absf(steering) else (steer_return_smoothing * return_mult)
+		var bite_joy := lerpf(initial_bite_boost, 1.0, smoothstep(0.10, 0.48, absf(steering))) if absf(target_joy) >= absf(steering) else 1.0
+		var rate := (steer_smoothing * sens_mult * bite_joy) if absf(target_joy) >= absf(steering) else (steer_return_smoothing * return_mult)
 		steering = move_toward(steering, target_joy, delta * rate)
 	else:
 		raw_steering = 0.0

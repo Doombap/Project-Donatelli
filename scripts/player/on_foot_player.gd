@@ -73,6 +73,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotation.y = _yaw
 		head_pivot.rotation.x = _pitch
 
+	# Never let Ctrl+key shortcuts (e.g. Ctrl+F FeelMode, Ctrl+M Mouse Steering) exit/enter the car
+	if event is InputEventKey and (event as InputEventKey).ctrl_pressed:
+		return
 	if event.is_action_pressed("interact"):
 		if _is_ui_blocking_input():
 			return

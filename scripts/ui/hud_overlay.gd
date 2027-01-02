@@ -38,10 +38,15 @@ var _tire_hud_panel: PanelContainer
 var _tire_strips: Array = [] ## Array of [outer_or_inner, mid, inner_or_outer, core_bar] ColorRects
 var _tire_labels: Array[Label] = []
 var _active_vehicle: VehicleController = null
+var _speed_vignette: TextureRect = null
+var speed_vignette_enabled: bool = true
 
 
 func _ready() -> void:
 	layer = 10
+
+	# High-speed radial vignette (Layer back-of-HUD, mouse-ignored, ramps > 135 km/h)
+	_build_speed_vignette()
 
 	# Bottom-right 2D Gauge Cluster
 	var margin := MarginContainer.new()
@@ -88,7 +93,7 @@ func _ready() -> void:
 	vb.add_child(_info_label)
 
 	_controls_label = Label.new()
-	_controls_label.text = "[WASD/Pad] Drive  [Ctrl+M] Mouse  [Shift/X] Clutch  [Space/B] HB  [E/Q or RB/LB] Shift  [M] Auto/Man  [B/X/V] ABS/TCS/ESC  [C] Cam  [Z] Zoom  [H] HUD  [F2] Koltuk  [F3] Tel  [F4] Vec  [F7] CarPlay  [F9] Log  [F10] Ekran  [ESC] Online"
+	_controls_label.text = "[WASD/Pad] Drive  [Ctrl+M] Mouse  [Ctrl+F] Feel  [Shift/X] Clutch  [Space/B] HB  [E/Q or RB/LB] Shift  [M] Auto/Man  [B/X/V] ABS/TCS/ESC  [C] Cam  [Z] Zoom  [H] HUD  [F2] Koltuk  [F3] Tel  [F4] Vec  [F7] CarPlay  [F9] Log  [F10] Ekran  [ESC] Online"
 	_controls_label.add_theme_font_size_override("font_size", 12)
 	_controls_label.add_theme_color_override("font_color", Color(0.68, 0.76, 0.84))
 	vb.add_child(_controls_label)
@@ -518,13 +523,46 @@ func update_vehicle_telemetry(tel: Dictionary) -> void:
 			_tire_labels[i].add_theme_color_override("font_color", col.lightened(0.25))
 	if _info_label and _in_vehicle:
 		var tx_mode := "AUTO" if bool(tel.get("auto_shift", true)) else "MAN"
-		_info_label.text = "%s (%s · %s)  |  Cam: %s  |  Surface: %s  |  ABS:%s TCS:%s ESC:%s" % [
+		_info_label.text = "%s (%s · %s)  |  Feel: %s  |  Cam: %s  |  Surface: %s  |  ABS:%s TCS:%s ESC:%s" % [
 			str(tel.get("vehicle_name", "")),
 			str(tel.get("layout", "")),
 			tx_mode,
+			str(tel.get("feel_mode", "PRO_FEEL")),
 			str(tel.get("camera_mode", "COCKPIT")),
 			str(tel.get("surface", "dry_asphalt")).to_upper(),
 			"ON" if bool(tel.get("abs_enabled", true)) else "OFF",
 			"ON" if bool(tel.get("tcs_enabled", true)) else "OFF",
 			"ON" if bool(tel.get("esc_enabled", false)) else "OFF",
 		]
+	if _speed_vignette != null:
+		var vig_on := speed_vignette_enabled and bool(tel.get("speed_vignette_enabled", true)) and _in_vehicle and hud_visible
+		if vig_on:
+			var spd := float(tel.get("speed_kmh", 0.0))
+			var vig_a := clampf((spd - 135.0) / 105.0, 0.0, 1.0) * 0.42
+			_speed_vignette.modulate.a = lerpf(_speed_vignette.modulate.a, vig_a, 0.14)
+			_speed_vignette.visible = _speed_vignette.modulate.a > 0.01
+		else:
+			_speed_vignette.visible = false
+
+
+func _build_speed_vignette() -> void:
+	_speed_vignette = TextureRect.new()
+	_speed_vignette.name = "SpeedVignette"
+	_speed_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_speed_vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_speed_vignette.stretch_mode = TextureRect.STRETCH_SCALE
+	_speed_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_speed_vignette.visible = false
+	_speed_vignette.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color(0.0, 0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0, 0.0), Color(0.01, 0.02, 0.04, 0.92)])
+	grad.offsets = PackedFloat32Array([0.0, 0.52, 1.0])
+	var gtex := GradientTexture2D.new()
+	gtex.gradient = grad
+	gtex.fill = GradientTexture2D.FILL_RADIAL
+	gtex.fill_from = Vector2(0.5, 0.5)
+	gtex.fill_to = Vector2(1.0, 0.5)
+	gtex.width = 256
+	gtex.height = 256
+	_speed_vignette.texture = gtex
+	add_child(_speed_vignette)

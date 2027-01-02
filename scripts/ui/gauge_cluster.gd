@@ -225,7 +225,8 @@ func update_telemetry(tel: Dictionary) -> void:
 	# GT Analog Needles (exact degree sweeps matching gt_analog tick textures)
 	if _tach_needle:
 		var rpm_t := clampf(_disp_rpm / 8000.0, 0.0, 1.04)
-		_tach_needle.rotation_degrees = lerpf(TACH_MIN_DEG, TACH_MAX_DEG, rpm_t)
+		var redline_jitter := sin(Time.get_ticks_msec() * 0.055) * 1.4 if rpm >= redline * 0.955 else 0.0
+		_tach_needle.rotation_degrees = lerpf(TACH_MIN_DEG, TACH_MAX_DEG, rpm_t) + redline_jitter
 	if _tach_warning:
 		var in_red := rpm >= redline * 0.88
 		var blink := (1.0 if fmod(Time.get_ticks_msec() * 0.001 * 10.0, 1.0) > 0.4 else 0.35) if rpm >= redline * 0.96 else 0.90

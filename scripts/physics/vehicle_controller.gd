@@ -47,6 +47,9 @@ var abs_enabled: bool = true
 var tcs_enabled: bool = true
 var esc_enabled: bool = false
 var speed_steer_enabled: bool = true
+enum FeelMode { SIM, PRO_FEEL, DRIFT_FUN }
+const FEEL_MODE_NAMES := ["SIM", "PRO_FEEL", "DRIFT_FUN"]
+@export var feel_mode: int = FeelMode.PRO_FEEL ## 0=SIM (pure 1:1), 1=PRO_FEEL (default), 2=DRIFT_FUN
 var tire_compound: int = 0 ## 0=Street, 1=Semi-Slick, 2=Slick, 3=Drift
 const TIRE_COMPOUND_NAMES := ["Street", "Semi-Slick", "Slick", "Drift"]
 const TIRE_COMPOUND_GRIP := [1.00, 1.16, 1.32, 0.86]
@@ -75,7 +78,16 @@ var input_clutch: float = 0.0
 # G-force tracking for camera & telemetry
 var local_accel: Vector3 = Vector3.ZERO
 var _prev_global_vel: Vector3 = Vector3.ZERO
+const SkidmarkTrailScript := preload("res://scripts/vfx/skidmark_trail.gd")
+const ExhaustBackfireScript := preload("res://scripts/vfx/exhaust_backfire_fx.gd")
+
 var _impact_g: float = 0.0
+var _airborne_timer: float = 0.0
+var _prev_limiter_active: bool = false
+var dynamic_camera_enabled: bool = true
+var speed_vignette_enabled: bool = true
+var _skidmark_trail: MeshInstance3D = null
+var _backfire_fx: Node3D = null
 var _shift_rumble_timer: float = 0.0
 var _shift_rumble_amp: float = 0.0
 var _shift_quality_timer: float = 0.0
@@ -143,11 +155,14 @@ func load_vehicle(preset_key: String) -> void:
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	var com_z := (0.5 - config.weight_distribution_front) * config.wheelbase_m
 	center_of_mass = Vector3(0.0, config.com_height_m * com_height_scale, com_z)
-	# Realistic inertia tensor: preserves real chassis rotational mass so the car feels heavy & planted
-	# instead of snapping like a weightless kart.
+	# Realistic inertia tensor: tighter polar yaw moment in PRO_FEEL/DRIFT_FUN gives crisp turn-in bite
+	# while SUVs stay naturally heavier (1:1 SIM mode preserves original box-scaled inertia).
+	var yaw_factor := 0.92
+	if feel_mode != FeelMode.SIM:
+		yaw_factor = 0.94 if (config.height_m > 1.55 or config.curb_weight_kg > 1750.0) else 0.84
 	inertia = Vector3(
 		mass * (config.height_m * config.height_m + config.length_m * config.length_m) / 12.0 * 0.95,
-		mass * (config.width_m * config.width_m + config.length_m * config.length_m) / 12.0 * 0.92,
+		mass * (config.width_m * config.width_m + config.length_m * config.length_m) / 12.0 * yaw_factor,
 		mass * (config.width_m * config.width_m + config.height_m * config.height_m) / 12.0 * 1.00
 	)
 	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
@@ -187,6 +202,7 @@ func load_vehicle(preset_key: String) -> void:
 	if not is_remote and FileAccess.file_exists(input_mgr.config_path):
 		input_mgr.load_user_preferences(input_mgr.config_path)
 	set_tire_compound(tire_compound)
+	set_feel_mode(feel_mode)
 
 
 func _build_chassis_collider() -> void:
@@ -535,6 +551,16 @@ func _build_camera_and_audio() -> void:
 		camera_rig.name = "VehicleCameraRig"
 		add_child(camera_rig)
 		camera_rig.setup(self, config)
+		camera_rig.set("dynamic_camera_enabled", dynamic_camera_enabled)
+
+	_skidmark_trail = SkidmarkTrailScript.new()
+	_skidmark_trail.name = "SkidmarkTrail"
+	add_child(_skidmark_trail)
+
+	_backfire_fx = ExhaustBackfireScript.new()
+	_backfire_fx.name = "ExhaustBackfireFX"
+	add_child(_backfire_fx)
+	_backfire_fx.call("setup", config)
 
 	var audio_script := load("res://scripts/audio/vehicle_audio_controller.gd")
 	if audio_script:
@@ -648,6 +674,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			input_mgr.set_mouse_steering(next_state)
 			if next_state:
 				Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+			get_viewport().set_input_as_handled()
+			return
+		elif ke.ctrl_pressed and kc == KEY_F:
+			set_feel_mode((feel_mode + 1) % 3)
+			state_changed.emit()
+			print("[VehicleController] FeelMode -> %s" % get_feel_mode_name())
 			get_viewport().set_input_as_handled()
 			return
 		elif kc == KEY_F5:
@@ -798,18 +830,26 @@ func _physics_process(dt: float) -> void:
 	_shift_quality_timer = maxf(0.0, _shift_quality_timer - dt)
 	drivetrain.begin_physics_tick(dt, input_throttle, input_brake, forward_speed, wheel_omegas, tcs_cut, input_clutch, speed_mps, absf(local_accel.x / 9.81))
 	if drivetrain.shift_clunk_event:
-		shift_clunk_triggered.emit(7.5)
-		_shift_rumble_timer = 0.055
-		_shift_rumble_amp = 0.16
+		shift_clunk_triggered.emit(7.5 if feel_mode == FeelMode.SIM else 9.0)
+		_shift_rumble_timer = 0.055 if feel_mode == FeelMode.SIM else 0.065
+		_shift_rumble_amp = 0.16 if feel_mode == FeelMode.SIM else 0.28
 		if speed_mps > 2.0:
-			apply_torque_impulse(global_transform.basis.x * (-mass * 0.14))
+			var kick_clunk := 0.14 if feel_mode == FeelMode.SIM else 0.28
+			apply_torque_impulse(global_transform.basis.x * (-mass * kick_clunk))
+		if camera_rig != null and camera_rig.has_method("trigger_shift_kick"):
+			camera_rig.call("trigger_shift_kick", 1.0)
+		if _backfire_fx != null and config != null and drivetrain.rpm > config.redline_rpm * 0.72:
+			_backfire_fx.call("trigger", 0.95)
 	if drivetrain.shift_finish_event:
 		_shift_quality_timer = 1.25
 		var sev := drivetrain.last_shift_severity
 		_shift_rumble_timer = lerpf(0.06, 0.18, sev)
 		_shift_rumble_amp = sev
 		if speed_mps > 2.0:
-			apply_torque_impulse(global_transform.basis.x * (-mass * lerpf(0.10, 0.58, sev)))
+			var kick_fin := lerpf(0.10, 0.58, sev) if feel_mode == FeelMode.SIM else lerpf(0.22, 0.72, sev)
+			apply_torque_impulse(global_transform.basis.x * (-mass * kick_fin))
+		if camera_rig != null and camera_rig.has_method("trigger_shift_kick"):
+			camera_rig.call("trigger_shift_kick", 0.65 + sev * 0.55)
 
 	# 4. Braking + ABS + Rear-Only Rally Handbrake
 	var eff_brake := drivetrain.effective_brake_out
@@ -873,40 +913,60 @@ func _physics_process(dt: float) -> void:
 	# Continuous body slip angle through 0..180 deg (never snaps to 0.0 when forward_speed dips below 1 m/s!)
 	var body_slip_rad := atan2(local_vel.x, maxf(forward_speed, -2.0)) if speed_mps > 3.0 else 0.0
 	if speed_steer_enabled:
-		var spd_span := maxf(config.steer_speed_ref_kmh - config.steer_speed_start_kmh, 30.0)
-		var spd_t := clampf((speed_kmh_steer - config.steer_speed_start_kmh) / spd_span, 0.0, 1.0)
-		# Progressive speed-steering envelope: preserves real turning authority in 50-100 km/h corners
-		# while smoothly tightening lock at highway speeds (never chokes hairpin turn-in!)
-		var curve_t := 1.0 - pow(1.0 - spd_t, 1.85)
-		var eff_deg := lerpf(config.max_steer_deg + drift_lock_bonus_deg * 0.45, config.steer_high_speed_deg + drift_lock_bonus_deg * 0.20, curve_t)
-		max_steer_rad = deg_to_rad(eff_deg)
+		if feel_mode == FeelMode.SIM:
+			var spd_span := maxf(config.steer_speed_ref_kmh - config.steer_speed_start_kmh, 30.0)
+			var spd_t := clampf((speed_kmh_steer - config.steer_speed_start_kmh) / spd_span, 0.0, 1.0)
+			var curve_t := 1.0 - pow(1.0 - spd_t, 1.85)
+			var eff_deg := lerpf(config.max_steer_deg + drift_lock_bonus_deg * 0.45, config.steer_high_speed_deg + drift_lock_bonus_deg * 0.20, curve_t)
+			max_steer_rad = deg_to_rad(eff_deg)
+		else:
+			# Forza/GT7 Optimal Front Slip-Angle Envelope:
+			# Full stick input targets peak front grip at EVERY speed without choking mid-speed corners
+			# or scrubbing into dead understeer at highway speeds!
+			var alpha_opt_deg := lerpf(13.5, 6.8, clampf((speed_kmh_steer - 30.0) / 180.0, 0.0, 1.0))
+			if feel_mode == FeelMode.DRIFT_FUN:
+				alpha_opt_deg += 4.5
+			var kinematic_deg := rad_to_deg(atan2(config.wheelbase_m * 0.11, maxf(speed_mps, 4.0)))
+			var opt_deg := clampf(alpha_opt_deg + kinematic_deg + absf(rad_to_deg(body_slip_rad)) * 0.95, 7.5, config.max_steer_deg + drift_lock_bonus_deg)
+			max_steer_rad = deg_to_rad(opt_deg)
 		# Countersteer unlock: when steering opposite to body slip, expand limit smoothly up to full lock
 		if (input_steer * body_slip_rad) < -0.01:
-			var cs_gain := maxf(config.steer_countersteer_unlock, 1.15) if is_drift_tire else config.steer_countersteer_unlock
+			var cs_gain := maxf(config.steer_countersteer_unlock, 1.15) if (is_drift_tire or feel_mode == FeelMode.DRIFT_FUN) else config.steer_countersteer_unlock
 			var cs_unlock := absf(body_slip_rad) * cs_gain
 			max_steer_rad = minf(max_steer_rad + cs_unlock, full_lock_rad)
 	last_eff_max_steer_deg = rad_to_deg(max_steer_rad)
 	var steer_rad := input_steer * max_steer_rad
 
-	# Damped mechanical caster trail self-alignment (stronger & wider on Drift tires so slides balance cleanly)
+	# Damped mechanical caster + real Pacejka Mz (pneumatic trail self-aligning torque) hint
 	var target_caster := 0.0
-	var max_caster_deg := 24.0 if is_drift_tire else 13.0
+	var max_caster_deg := 26.0 if (is_drift_tire or feel_mode == FeelMode.DRIFT_FUN) else (16.5 if feel_mode == FeelMode.PRO_FEEL else 13.0)
 	var max_caster := minf(maxf(max_steer_rad, deg_to_rad(10.0)), deg_to_rad(max_caster_deg))
 	var hb_clear_w := clampf(1.0 - _handbrake_state * 1.15, 0.0, 1.0)
 	if gamepad_countersteer_assist and hb_clear_w > 0.05 and speed_mps > 4.5 and forward_speed > -1.0:
 		var slip_deg := absf(rad_to_deg(body_slip_rad))
-		var hands_off_limit := 0.52 if is_drift_tire else 0.40
-		if slip_deg > 7.5 and absf(input_steer) < hands_off_limit:
-			var hands_off_w := pow(1.0 - clampf(absf(input_steer) / hands_off_limit, 0.0, 1.0), 1.4 if is_drift_tire else 1.6)
-			var slip_w := clampf((slip_deg - 7.5) / 14.0, 0.0, 1.0)
-			# Velocity-vector alignment with yaw-rate damping (prevents both spinout and pendulum snap!)
-			var align_k := 0.72 if is_drift_tire else 0.62
-			var yaw_damp_k := 0.14 if is_drift_tire else 0.12
-			var desired_align := -body_slip_rad * align_k - angular_velocity.y * yaw_damp_k
+		var hands_off_limit := 0.58 if (is_drift_tire or feel_mode == FeelMode.DRIFT_FUN) else (0.48 if feel_mode == FeelMode.PRO_FEEL else 0.40)
+		var slip_thresh := 5.5 if feel_mode != FeelMode.SIM else 7.5
+		if slip_deg > slip_thresh and absf(input_steer) < hands_off_limit:
+			var hands_off_w := pow(1.0 - clampf(absf(input_steer) / hands_off_limit, 0.0, 1.0), 1.3 if feel_mode != FeelMode.SIM else 1.6)
+			var slip_w := clampf((slip_deg - slip_thresh) / 13.0, 0.0, 1.0)
+			var align_k := 0.78 if (is_drift_tire or feel_mode == FeelMode.DRIFT_FUN) else (0.68 if feel_mode == FeelMode.PRO_FEEL else 0.62)
+			var yaw_damp_k := 0.16 if (is_drift_tire or feel_mode == FeelMode.DRIFT_FUN) else 0.13
+			var mz_hint := 0.0
+			if feel_mode != FeelMode.SIM and wheels.size() >= 2:
+				var mz_sum := wheels[0].last_tire_output.aligning_torque + wheels[1].last_tire_output.aligning_torque
+				mz_hint = clampf(mz_sum / maxf(mass * 0.45, 500.0), -0.09, 0.09)
+			var desired_align := -body_slip_rad * align_k - angular_velocity.y * yaw_damp_k + mz_hint
 			target_caster = clampf(desired_align, -max_caster, max_caster) * hands_off_w * slip_w * hb_clear_w
-	var rack_rate := (3.2 if is_drift_tire else 2.0) if absf(target_caster) > absf(_caster_steer_rad) else 2.8
+	var rack_rate := (3.6 if (is_drift_tire or feel_mode == FeelMode.DRIFT_FUN) else 2.6) if absf(target_caster) > absf(_caster_steer_rad) else 3.0
 	_caster_steer_rad = move_toward(_caster_steer_rad, target_caster, dt * rack_rate)
 	steer_rad = clampf(steer_rad + _caster_steer_rad, -full_lock_rad, full_lock_rad)
+
+	# Subtle yaw-rate reversal damping in PRO_FEEL/DRIFT_FUN to suppress artificial pendulum tank-slappers
+	if feel_mode != FeelMode.SIM and speed_mps > 10.0 and absf(body_slip_rad) > 0.14:
+		var counter_dir := (input_steer * angular_velocity.y) < -0.04
+		if counter_dir and absf(angular_velocity.y) > 0.45:
+			var damp_t := clampf((absf(angular_velocity.y) - 0.45) * 0.55, 0.0, 0.65)
+			apply_torque(Vector3.UP * (-angular_velocity.y * mass * damp_t * 1.15))
 
 	# True trigonometric Ackermann geometry from wheelbase L and front track W
 	var steer_fl := steer_rad
@@ -976,6 +1036,25 @@ func _physics_process(dt: float) -> void:
 	for wi in range(4):
 		wheels[wi].finish_tire_tick(dt)
 
+	if _skidmark_trail != null and is_player_controlled:
+		_skidmark_trail.call("update_wheels", wheels, speed_mps)
+
+	# Airborne cat-physics stabilization (PRO_FEEL/DRIFT_FUN): keeps mid-air jumps level
+	var any_wheel_grounded := wheels[0].is_grounded or wheels[1].is_grounded or wheels[2].is_grounded or wheels[3].is_grounded
+	if not any_wheel_grounded:
+		_airborne_timer += dt
+		if feel_mode != FeelMode.SIM and _airborne_timer > 0.15:
+			var b := global_transform.basis
+			var up_err := b.y.cross(Vector3.UP)
+			apply_torque(up_err * mass * 4.2 - angular_velocity * Vector3(1.0, 0.2, 1.0) * mass * 0.65)
+	else:
+		_airborne_timer = 0.0
+
+	var lim_on := (drivetrain.rev_limiter_cut > 0.0)
+	if lim_on and not _prev_limiter_active and _backfire_fx != null and input_throttle > 0.45:
+		_backfire_fx.call("trigger", 1.15)
+	_prev_limiter_active = lim_on
+
 	# Full-stop static handbrake hold: brings car to a complete 0.0 km/h stop when holding handbrake
 	if handbrake_active and active_drive_pedal < 0.08:
 		if speed_mps < 2.2:
@@ -1006,6 +1085,10 @@ func _physics_process(dt: float) -> void:
 		var rear_pitch_mult := clampf(1.0 + pitch_rad * 1.4, 0.75, 1.25)
 		var df_front_n := q * config.downforce_front_coeff * front_pitch_mult
 		var df_rear_n := q * config.downforce_rear_coeff * rear_pitch_mult
+		if feel_mode != FeelMode.SIM:
+			var glue_n := q * 0.22
+			df_front_n += glue_n * 0.45
+			df_rear_n += glue_n * 0.55
 		last_aero_front_n = df_front_n
 		last_aero_rear_n = df_rear_n
 		apply_force(-global_transform.basis.y * df_front_n, global_transform.basis * Vector3(0.0, 0.0, -config.wheelbase_m * 0.45))
@@ -1057,8 +1140,11 @@ func _read_player_inputs(dt: float) -> void:
 	if input_mgr != null:
 		input_mgr.update_input(dt, speed_kmh)
 		input_steer = input_mgr.steering
-		input_throttle = move_toward(input_throttle, input_mgr.throttle, dt * 12.0)
-		input_brake = move_toward(input_brake, input_mgr.brake, dt * 14.0)
+		# Crisp throttle tip-in in PRO_FEEL/DRIFT_FUN (instant torque response with zero mush)
+		var thr_rate := 12.0 if feel_mode == FeelMode.SIM else (26.0 if input_mgr.throttle > input_throttle else 18.0)
+		var brk_rate := 14.0 if feel_mode == FeelMode.SIM else 20.0
+		input_throttle = move_toward(input_throttle, input_mgr.throttle, dt * thr_rate)
+		input_brake = move_toward(input_brake, input_mgr.brake, dt * brk_rate)
 		var clt_rate := 26.0 if input_mgr.clutch > input_clutch else 18.0
 		input_clutch = move_toward(input_clutch, input_mgr.clutch, dt * clt_rate)
 		_update_handbrake_gesture(input_mgr.handbrake, dt, speed_kmh)
@@ -1233,24 +1319,27 @@ func _update_haptics(speed_kmh: float) -> void:
 	# Tactile rumble on off-road / gravel / dirt; smooth dry asphalt stays calm
 	weak += clampf(max_rough * 10.5 * clampf(speed_kmh / 65.0, 0.0, 1.0), 0.0, 0.36) * road_s
 	# Differentiated front understeer scrub (weak motor) vs rear oversteer slide (strong motor)
-	if wheels.size() >= 4 and speed_kmh > 22.0:
+	if wheels.size() >= 4 and speed_kmh > 20.0:
 		var f_util := maxf(wheels[0].last_tire_output.grip_utilization, wheels[1].last_tire_output.grip_utilization)
 		var r_util := maxf(wheels[2].last_tire_output.grip_utilization, wheels[3].last_tire_output.grip_utilization)
-		if f_util > 0.88:
-			weak += clampf((f_util - 0.88) * 0.55, 0.0, 0.28) * slip_s
-		if r_util > 0.90:
-			strong = maxf(strong, clampf((r_util - 0.90) * 0.72, 0.0, 0.45) * slip_s)
+		var f_start := 0.88 if feel_mode == FeelMode.SIM else 0.78
+		var r_start := 0.90 if feel_mode == FeelMode.SIM else 0.80
+		if f_util > f_start:
+			weak += clampf((f_util - f_start) * 0.68, 0.0, 0.34) * slip_s
+		if r_util > r_start:
+			var ch_pulse := 1.0 if feel_mode == FeelMode.SIM else (0.72 + 0.28 * sin(Time.get_ticks_msec() * 0.001 * TAU * 11.0))
+			strong = maxf(strong, clampf((r_util - r_start) * 0.85, 0.0, 0.52) * ch_pulse * slip_s)
 	elif max_slip > 0.94 and speed_kmh > 20.0:
 		weak += clampf((max_slip - 0.94) * 0.42, 0.0, 0.24) * slip_s
 		strong = maxf(strong, clampf((max_slip - 0.94) * 0.65, 0.0, 0.40) * slip_s)
 	# Crisp rev-limiter buzz
 	if drivetrain.rev_limiter_cut > 0.0:
 		weak += 0.35 * rev_s
-	# Light 14 Hz ABS pulse rumble when actively intervening
+	# Light 18 Hz ABS pulse rumble when actively intervening
 	if abs_active and input_brake > 0.15:
-		var abs_pulse := 1.0 if fmod(Time.get_ticks_msec() * 0.001 * 14.0, 1.0) > 0.45 else 0.20
-		weak = maxf(weak, 0.20 * abs_pulse)
-		strong = maxf(strong, 0.16 * abs_pulse)
+		var abs_pulse := 1.0 if fmod(Time.get_ticks_msec() * 0.001 * 18.0, 1.0) > 0.45 else 0.18
+		weak = maxf(weak, 0.26 * abs_pulse)
+		strong = maxf(strong, 0.20 * abs_pulse)
 	# Gearbox shift-quality rumble (crisp light click on PERFECT, harsh multi-pulse crunch on ROUGH/GRIND)
 	if _shift_rumble_timer > 0.0:
 		var grind_pulse := 1.0
@@ -1268,6 +1357,39 @@ func _update_haptics(speed_kmh: float) -> void:
 		Input.start_joy_vibration(pad_id, weak, strong, 0.08)
 	else:
 		Input.stop_joy_vibration(pad_id)
+
+
+func get_feel_mode_name() -> String:
+	return FEEL_MODE_NAMES[clampi(feel_mode, 0, FEEL_MODE_NAMES.size() - 1)]
+
+
+func set_feel_mode(mode: int) -> void:
+	feel_mode = clampi(mode, 0, 2)
+	if drivetrain != null:
+		drivetrain.feel_mode = feel_mode
+	var plateau: float = 0.0 if feel_mode == FeelMode.SIM else (0.45 if feel_mode == FeelMode.PRO_FEEL else 1.0)
+	var is_suv := (config != null and (config.height_m > 1.55 or config.curb_weight_kg > 1750.0))
+	var vtrack: float = 1.0 if feel_mode == FeelMode.SIM else (1.14 if is_suv else 1.08)
+	for w in wheels:
+		w.feel_plateau_bonus = plateau
+		w.virtual_track_scale = vtrack
+	if input_mgr != null:
+		input_mgr.initial_bite_boost = 1.0 if feel_mode == FeelMode.SIM else (1.85 if feel_mode == FeelMode.PRO_FEEL else 2.05)
+	if config != null:
+		var yaw_factor := 0.92
+		if feel_mode != FeelMode.SIM:
+			yaw_factor = 0.94 if is_suv else 0.84
+		inertia = Vector3(
+			mass * (config.height_m * config.height_m + config.length_m * config.length_m) / 12.0 * 0.95,
+			mass * (config.width_m * config.width_m + config.length_m * config.length_m) / 12.0 * yaw_factor,
+			mass * (config.width_m * config.width_m + config.height_m * config.height_m) / 12.0 * 1.00
+		)
+
+
+func set_dynamic_camera(enabled: bool) -> void:
+	dynamic_camera_enabled = enabled
+	if camera_rig != null:
+		camera_rig.set("dynamic_camera_enabled", enabled)
 
 
 func get_tire_compound_name() -> String:
@@ -1369,6 +1491,9 @@ func get_telemetry() -> Dictionary:
 		"engine_torque_nm": drivetrain.last_engine_torque_nm,
 		"gear": _remote_gear if is_remote else drivetrain.get_gear_label(),
 		"auto_shift": drivetrain.auto_shift,
+		"feel_mode": get_feel_mode_name(),
+		"dynamic_camera_enabled": dynamic_camera_enabled,
+		"speed_vignette_enabled": speed_vignette_enabled,
 		"throttle": input_throttle,
 		"brake": input_brake,
 		"clutch": input_clutch,

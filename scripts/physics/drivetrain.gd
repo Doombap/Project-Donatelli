@@ -10,6 +10,7 @@ var config: VehicleConfig
 var rpm: float = 850.0
 var gear: int = 1 ## -1 = Reverse, 0 = Neutral, 1..N = Forward gears
 var auto_shift: bool = true
+var feel_mode: int = 1 ## 0 = SIM (pure 1:1), 1 = PRO_FEEL (default), 2 = DRIFT_FUN
 var clutch_engagement: float = 1.0
 var is_shifting: bool = false
 var shift_timer: float = 0.0
@@ -245,8 +246,8 @@ func begin_physics_tick(
 			else (maxf(config.turbo_full_rpm * 1.15, 3100.0) if config.aspiration.begins_with("turbo")
 			else clampf(config.redline_rpm * 0.62, 4800.0, 5600.0))
 		)
-		var launch_spd_limit := 14.5 if not config.aspiration.begins_with("turbo") else 9.5
-		if absf(forward_speed_mps) < launch_spd_limit and wheel_rpm < launch_target_rpm * 0.96:
+		var launch_spd_limit := (14.5 if not config.aspiration.begins_with("turbo") else 9.5) if feel_mode == 0 else (6.0 if not config.aspiration.begins_with("turbo") else 5.2)
+		if absf(forward_speed_mps) < launch_spd_limit and wheel_rpm < launch_target_rpm * (0.96 if feel_mode == 0 else 0.85):
 			if _eff_throttle > 0.08:
 				var i_fly_l := maxf(config.flywheel_inertia_kgm2, 0.07)
 				var t_eng_est := config.sample_engine_torque(rpm) * _eff_throttle
@@ -321,7 +322,8 @@ func step_substep(
 		# Smooth soft-limiter roll-off in last 100 RPM before redline
 		var soft_lim := clampf((config.redline_rpm + 20.0 - rpm) / 110.0, 0.0, 1.0)
 		var drive_t := raw_torque * _eff_throttle * soft_lim
-		var brake_t := -(6.5 + 0.0048 * rpm) * (1.0 - _eff_throttle)
+		# Stronger overrun engine braking in PRO_FEEL/DRIFT_FUN for authentic lift-off weight transfer & apex tuck-in
+		var brake_t := (-(6.5 + 0.0048 * rpm) if feel_mode == 0 else -(12.0 + 0.0115 * rpm)) * (1.0 - _eff_throttle)
 		engine_torque = drive_t + brake_t
 	last_engine_torque_nm = engine_torque
 
@@ -413,9 +415,9 @@ func step_substep(
 
 	var driveline_eff := 0.89 if config.drivetrain_layout == "AWD" else (0.935 if config.drivetrain_layout == "FWD" else 0.92)
 	var raw_wheel_torque := t_clutch * total_ratio * driveline_eff
-	# Critically damped half-shaft compliance (wn = 145 rad/s, zeta = 0.98 — zero shift-ringing overshoot!)
-	var wn := 145.0
-	var zeta := 0.98
+	# Half-shaft compliance: critically damped in SIM; lively tactile driveline punch in PRO_FEEL/DRIFT_FUN
+	var wn := 145.0 if feel_mode == 0 else 165.0
+	var zeta := 0.98 if feel_mode == 0 else 0.74
 	var accel_t := (raw_wheel_torque - _driveline_torque) * (wn * wn) - _driveline_vel * (2.0 * zeta * wn)
 	_driveline_vel += accel_t * sub_dt
 	_driveline_torque += _driveline_vel * sub_dt

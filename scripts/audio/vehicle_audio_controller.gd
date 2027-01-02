@@ -60,8 +60,8 @@ func setup(vehicle: VehicleController, cfg: VehicleConfig) -> void:
 			_fo_player.gearbox_whine = 0.10
 
 		add_child(_fo_player)
-		# Balanced mix: crisp exhaust/engine + clearly audible tire/road/wind feedback
-		_fo_player.set_mix_levels(1.15, 0.85, 1.0, 0.34, 0.28)
+		# Balanced mix: crisp exhaust/engine + clear acoustic tire/road/wind grip & speed cues
+		_fo_player.set_mix_levels(1.15, 0.85, 1.0, 0.50, 0.52)
 
 		# Start parked cars paused (LOD 2 = 0% CPU) until player enters
 		_fo_player.set_lod(2)
@@ -159,8 +159,11 @@ func _process(_dt: float) -> void:
 			total_load += w.normal_load
 			var sl := absf(w.last_tire_output.slip_ratio)
 			var sa := absf(sin(w.last_tire_output.slip_angle))
-			max_slip_long = maxf(max_slip_long, sl)
-			max_slip_lat = maxf(max_slip_lat, sa)
+			# Early acoustic scrub whisper starting at 62% grip utilization so driver HEARS the limit coming
+			var util := w.last_tire_output.grip_utilization
+			var scrub_cue := clampf((util - 0.62) / 0.38, 0.0, 1.0) * 0.32 if speed_kmh > 20.0 else 0.0
+			max_slip_long = maxf(max_slip_long, maxf(sl, scrub_cue * 0.6))
+			max_slip_lat = maxf(max_slip_lat, maxf(sa, scrub_cue))
 			var combined := sl + sa + (0.35 if w.current_surface.surface_id != "dry_asphalt" else 0.0)
 			if combined > best_slip_for_surf:
 				best_slip_for_surf = combined

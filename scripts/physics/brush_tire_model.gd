@@ -55,7 +55,8 @@ static func compute_forces(
 	side_sign: float = 0.0,
 	override_slip_ratio: float = NAN,
 	override_slip_angle: float = NAN,
-	slide_bonus: float = 0.0
+	slide_bonus: float = 0.0,
+	feel_plateau_bonus: float = 0.0
 ) -> TireOutput:
 	if out == null:
 		out = TireOutput.new()
@@ -109,12 +110,13 @@ static func compute_forces(
 	# 3. Surface-coupled Pacejka shape factors C & curvature E
 	#    Street/sport radials have a broad progressive lateral shoulder (r_slide_y ~ 0.90 on dry asphalt)
 	#    Drift compound passes slide_bonus > 0 to maintain a flat, predictable high-angle drift plateau
-	var r_slide_x := clampf(surface.sliding_grip_ratio + slide_bonus, 0.54, 0.96)
-	var r_slide_y := clampf(surface.sliding_grip_ratio + 0.13 + slide_bonus, 0.68, 0.97)
+	#    feel_plateau_bonus widens the peak slip-angle shoulder WITHOUT inflating peak grip D_x / D_y!
+	var r_slide_x := clampf(surface.sliding_grip_ratio + slide_bonus + feel_plateau_bonus * 0.025, 0.54, 0.96)
+	var r_slide_y := clampf(surface.sliding_grip_ratio + 0.13 + slide_bonus + feel_plateau_bonus * 0.045, 0.68, 0.97)
 	var c_x := 2.0 - (2.0 / PI) * asin(r_slide_x)
 	var c_y := 2.0 - (2.0 / PI) * asin(r_slide_y)
 	var e_x := -0.55 - slide_bonus * 3.0
-	var e_y := -1.65 - slide_bonus * 6.0
+	var e_y := -1.65 - slide_bonus * 6.0 - feel_plateau_bonus * 1.45
 
 	var stiff_scale := surface.slip_stiffness_multiplier * clampf(temp_stiffness_mult, 0.72, 1.16)
 	var k_x := maxf(stiffness_long * 1.25 * stiff_scale * normal_load, 1.0)

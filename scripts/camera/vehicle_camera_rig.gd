@@ -38,6 +38,18 @@ var _chase_yaw_offset: float = 0.0
 var _zoomed: bool = false
 var _chase_world_yaw: float = 0.0
 var _chase_initialized: bool = false
+var _chase_lag_z: float = 0.0
+var _chase_lag_vel_z: float = 0.0
+var _shift_kick: float = 0.0
+var _apex_look_yaw: float = 0.0
+var _ext_roll: float = 0.0
+var _chase_lat_swing: float = 0.0
+var _turb_phase: float = 0.0
+var dynamic_camera_enabled: bool = true
+
+
+func trigger_shift_kick(strength: float = 1.0) -> void:
+	_shift_kick = clampf(_shift_kick + strength, 0.0, 1.8)
 
 const BASE_FOV := 65.0
 const MAX_FOV := 80.5
@@ -176,27 +188,29 @@ func _process(dt: float) -> void:
 	var g_long := clampf(_vehicle.local_accel.z / 9.81, -2.5, 2.5)
 	var g_lat := clampf(_vehicle.local_accel.x / 9.81, -2.5, 2.5)
 
-	# 1. Dynamic non-linear FOV (disable abrupt shift accel_kick in exterior chase cameras to eliminate shift jolt)
+	# 1. Dynamic non-linear FOV + speed & acceleration punch (sells launch thrust & high-speed rush!)
 	var base_fov := seat_fov_deg if mode == CamMode.FIRST_PERSON else BASE_FOV
 	var speed_t := clampf(speed_kmh / 240.0, 0.0, 1.0)
-	var non_linear_t := pow(speed_t, 1.35)
+	var non_linear_t := pow(speed_t, 1.30)
+	var dyn_scale := 1.0 if dynamic_camera_enabled else 0.0
 	var is_ext := (mode == CamMode.CHASE_NEAR or mode == CamMode.CHASE_FAR or mode == CamMode.EXTERIOR_ORBIT)
-	var accel_kick := 0.0 if is_ext else clampf(-g_long * 2.0, -1.5, 3.2)
-	var target_fov := clampf(lerpf(base_fov, base_fov + 15.5, non_linear_t) + accel_kick, 38.0, 96.0)
+	var accel_kick := (clampf(-g_long * 2.2, -1.8, 3.2) if is_ext else clampf(-g_long * 2.4, -2.0, 3.8)) * dyn_scale
+	_shift_kick = move_toward(_shift_kick, 0.0, safe_dt * 11.0)
+	var target_fov := clampf(lerpf(base_fov, base_fov + 18.5 * lerpf(0.65, 1.0, dyn_scale), non_linear_t) + accel_kick + _shift_kick * 1.4 * dyn_scale, 38.0, 99.0)
 	if _zoomed:
 		target_fov = clampf(target_fov * 0.55, 24.0, 42.0)
-	var fov_rate := 10.5 if _zoomed else 6.5
+	var fov_rate := 10.5 if _zoomed else 7.2
 	camera.fov = lerpf(camera.fov, target_fov, clampf(safe_dt * fov_rate, 0.0, 1.0))
 
-	# 2. Spring-damper head physics (bounded dt + clamp so frame hitches never explode camera offset)
+	# 2. Spring-damper head physics (+35% dive/squat/G-shift feel in dynamic camera mode)
 	var target_offset := Vector3(
-		clampf(-g_lat * 0.075, -0.12, 0.12),
-		clampf(-absf(g_long) * 0.022, -0.05, 0.02),
-		clampf(-g_long * 0.105, -0.16, 0.16)
-	)
-	var spring_acc := (target_offset - _head_offset) * 44.0 - _head_vel * 8.5
-	_head_vel = (_head_vel + spring_acc * safe_dt).clamp(Vector3(-1.5, -1.0, -1.5), Vector3(1.5, 1.0, 1.5))
-	_head_offset = (_head_offset + _head_vel * safe_dt).clamp(Vector3(-0.18, -0.10, -0.20), Vector3(0.18, 0.10, 0.20))
+		clampf(-g_lat * 0.10, -0.15, 0.15),
+		clampf(-absf(g_long) * 0.032, -0.07, 0.02),
+		clampf(-g_long * 0.14, -0.20, 0.20)
+	) * lerpf(0.45, 1.0, dyn_scale)
+	var spring_acc := (target_offset - _head_offset) * 48.0 - _head_vel * 8.2
+	_head_vel = (_head_vel + spring_acc * safe_dt).clamp(Vector3(-1.8, -1.2, -1.8), Vector3(1.8, 1.2, 1.8))
+	_head_offset = (_head_offset + _head_vel * safe_dt).clamp(Vector3(-0.22, -0.12, -0.24), Vector3(0.22, 0.12, 0.24))
 
 	# 3. Subtle surface & suspension-impact micro-vibration (alive asphalt texture)
 	var max_rough := 0.0
@@ -211,13 +225,22 @@ func _process(dt: float) -> void:
 	if any_grounded and speed_kmh > 8.0:
 		max_rough = maxf(max_rough, 0.0005)
 
-	_vib_phase += safe_dt * (18.0 + speed_kmh * 0.25)
-	var vib_amp := clampf((max_rough * 0.18 + maxf(max_susp_vel - 0.50, 0.0) * 0.0014) * clampf(speed_kmh / 35.0, 0.0, 1.2), 0.0, 0.004)
+	_vib_phase += safe_dt * (22.0 + speed_kmh * 0.32)
+	_turb_phase += safe_dt * lerpf(175.0, 265.0, clampf((speed_kmh - 130.0) / 110.0, 0.0, 1.0))
+	var limiter_buzz := 0.0045 if (_vehicle.drivetrain != null and _vehicle.drivetrain.rev_limiter_cut > 0.0) else 0.0
+	var turb_amp := clampf((speed_kmh - 130.0) / 110.0, 0.0, 1.0) * 0.0045 * dyn_scale
+	var vib_amp := (clampf((max_rough * 0.24 + maxf(max_susp_vel - 0.35, 0.0) * 0.0028) * clampf(speed_kmh / 30.0, 0.0, 1.3) + limiter_buzz + _shift_kick * 0.003, 0.0, 0.011)) * lerpf(0.35, 1.0, dyn_scale)
 	var vib := Vector3(
-		sin(_vib_phase * 1.37) * vib_amp * 0.5,
-		cos(_vib_phase * 2.13) * vib_amp,
+		sin(_vib_phase * 1.37) * vib_amp * 0.55 + sin(_turb_phase * 1.13) * turb_amp * 0.65,
+		cos(_vib_phase * 2.13) * vib_amp + cos(_turb_phase * 1.71) * turb_amp,
 		0.0
 	)
+
+	# Cockpit look-to-apex: naturally glances into corners so driver sees exit earlier
+	var desired_apex := 0.0
+	if mode == CamMode.FIRST_PERSON and speed_kmh > 18.0 and dynamic_camera_enabled:
+		desired_apex = clampf(_vehicle.input_steer * 0.11 - g_lat * 0.045, -0.13, 0.13)
+	_apex_look_yaw = lerpf(_apex_look_yaw, desired_apex, clampf(safe_dt * 5.5, 0.0, 1.0))
 
 	# Auto-center cockpit glance slowly when driving
 	if mode != CamMode.EXTERIOR_ORBIT and speed_kmh > 12.0:
@@ -239,7 +262,7 @@ func _process(dt: float) -> void:
 			var chassis_roll := asin(clampf(b.x.y, -0.95, 0.95))
 			var hl_pitch := clampf(-chassis_pitch * horizon_lock, -0.12, 0.12)
 			var hl_roll := clampf(-chassis_roll * horizon_lock, -0.10, 0.10)
-			camera.rotation = Vector3(_look_pitch - 0.05 + deg_to_rad(seat_pitch_deg) + hl_pitch, _look_yaw, _head_roll + hl_roll)
+			camera.rotation = Vector3(_look_pitch - 0.05 + deg_to_rad(seat_pitch_deg) + hl_pitch, _look_yaw + _apex_look_yaw, _head_roll + hl_roll)
 		CamMode.CHASE_NEAR:
 			_apply_chase_cam(safe_dt, 1.22, 1.32, speed_kmh, cfg)
 		CamMode.CHASE_FAR:
@@ -293,10 +316,31 @@ func _apply_chase_cam(dt: float, dist_mult: float, height_mult: float, speed_kmh
 	else:
 		_chase_world_yaw = lerp_angle(_chase_world_yaw, target_yaw, 1.0 - exp(-10.0 * dt))
 
-	var back_dist := cfg.length_m * dist_mult + clampf(speed_kmh / 220.0, 0.0, 0.65)
-	var cam_height := cfg.height_m * height_mult
+	var dyn := 1.0 if dynamic_camera_enabled else 0.0
+	# Elastic longitudinal spring lag: pulls camera back on hard launch, closer on braking + shift kick!
+	var g_long_chase := clampf(_vehicle.local_accel.z / 9.81, -1.8, 1.8)
+	var target_lag_z := (clampf(-g_long_chase * 0.22, -0.26, 0.22) + _shift_kick * 0.08) * dyn
+	var lag_acc := (target_lag_z - _chase_lag_z) * 38.0 - _chase_lag_vel_z * 8.2
+	_chase_lag_vel_z = clampf(_chase_lag_vel_z + lag_acc * dt, -2.5, 2.5)
+	_chase_lag_z = clampf(_chase_lag_z + _chase_lag_vel_z * dt, -0.32, 0.28)
+
+	# Criterion-style centrifugal lateral swing: swings camera slightly outward so cornering attitude shines!
+	var g_lat_chase := clampf(_vehicle.local_accel.x / 9.81, -2.0, 2.0)
+	var want_swing := clampf(-g_lat_chase * 0.22 + _chase_yaw_offset * 0.45, -0.42, 0.42) * dyn
+	_chase_lat_swing = lerpf(_chase_lat_swing, want_swing, clampf(dt * 7.0, 0.0, 1.0))
+
+	# High-speed turbulence (> 130 km/h)
+	var turb_amp := clampf((speed_kmh - 130.0) / 110.0, 0.0, 1.0) * 0.005 * dyn
+	var chase_turb := Vector3(sin(_turb_phase * 1.13) * turb_amp, cos(_turb_phase * 1.71) * turb_amp, 0.0)
+
+	var back_dist := cfg.length_m * dist_mult + clampf(speed_kmh / 200.0, 0.0, 0.72) + _chase_lag_z
+	var cam_height := cfg.height_m * height_mult - _chase_lag_z * 0.08
 	var flat_dir := Vector3(sin(_chase_world_yaw), 0.0, cos(_chase_world_yaw))
-	# Anchor camera directly to interpolated car_pos (no trailing position lag = zero tearing!)
-	camera.global_position = car_pos - flat_dir * back_dist + Vector3(0.0, cam_height, 0.0)
+	var flat_right := Vector3(flat_dir.z, 0.0, -flat_dir.x)
+	camera.global_position = car_pos - flat_dir * back_dist + flat_right * _chase_lat_swing + Vector3(0.0, cam_height, 0.0) + chase_turb
 	var look_target := car_pos + flat_dir * 2.2 + Vector3(0.0, cfg.height_m * 0.52, 0.0)
 	camera.look_at(look_target, Vector3.UP)
+	# Subtle horizon roll in exterior chase camera so cornering weight transfer reads visually
+	var want_roll := clampf(-g_lat_chase * 0.024, -0.042, 0.042) * dyn
+	_ext_roll = lerpf(_ext_roll, want_roll, clampf(dt * 6.5, 0.0, 1.0))
+	camera.rotation.z += _ext_roll

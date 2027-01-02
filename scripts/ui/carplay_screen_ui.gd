@@ -133,6 +133,9 @@ var _set_bridge_lbl: Label
 var _set_bright_val: Label
 var _set_bright_slider: HSlider
 var _set_speed_steer_btn: Button
+var _set_feel_btns: Array[Button] = []
+var _set_dyn_cam_btn: Button
+var _set_vignette_btn: Button
 var _set_sens_slider: HSlider
 var _set_sens_val: Label
 var _set_main_box: VBoxContainer
@@ -497,6 +500,11 @@ func set_tuning_context(info: Dictionary) -> void:
 	if _set_speed_steer_btn:
 		_tune_syncing = true
 		_update_toggle_btn(_set_speed_steer_btn, "Hıza Duyarlı Direksiyon", bool(info.get("speed_steer_enabled", true)))
+		_update_feel_mode_btns(int(info.get("feel_mode", 1)))
+		if _set_dyn_cam_btn:
+			_update_toggle_btn(_set_dyn_cam_btn, "Dinamik Kamera", bool(info.get("dynamic_camera_enabled", true)))
+		if _set_vignette_btn:
+			_update_toggle_btn(_set_vignette_btn, "Hız Vignette", bool(info.get("speed_vignette_enabled", true)))
 		if _set_sens_slider:
 			var sens: float = float(info.get("steer_sensitivity", 1.0))
 			_set_sens_slider.value = sens * 100.0
@@ -534,6 +542,20 @@ func set_tuning_context(info: Dictionary) -> void:
 	var tc_idx := int(info.get("tire_compound", 0))
 	_update_tire_compound_btns(tc_idx)
 	_tune_syncing = false
+
+
+func _update_feel_mode_btns(active_idx: int) -> void:
+	for i in range(_set_feel_btns.size()):
+		var b := _set_feel_btns[i]
+		var on := (i == active_idx)
+		var sn := StyleBoxFlat.new()
+		sn.bg_color = Color(0.18, 0.62, 0.94) if on else Color(0.14, 0.17, 0.22)
+		sn.set_corner_radius_all(10)
+		var sh := StyleBoxFlat.new()
+		sh.bg_color = Color(0.24, 0.68, 0.98) if on else Color(0.19, 0.23, 0.30)
+		sh.set_corner_radius_all(10)
+		b.add_theme_stylebox_override("normal", sn)
+		b.add_theme_stylebox_override("hover", sh)
 
 
 func _update_tire_compound_btns(active_idx: int) -> void:
@@ -1738,6 +1760,50 @@ func _build_settings_app(parent: Control) -> Control:
 	)
 	_set_speed_steer_btn.custom_minimum_size = Vector2(380, 50)
 	vb.add_child(_set_speed_steer_btn)
+
+	# --- Sürüş Hissi Modu & Algısal Ayarlar (FeelMode / Dinamik Kamera / Hız Vignette) ---
+	var feel_row := HBoxContainer.new()
+	feel_row.add_theme_constant_override("separation", 10)
+	vb.add_child(feel_row)
+
+	var feel_lbl := Label.new()
+	feel_lbl.text = "Sürüş Hissi:"
+	feel_lbl.add_theme_font_size_override("font_size", 16)
+	feel_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	feel_row.add_child(feel_lbl)
+
+	_set_feel_btns.clear()
+	var feel_names := ["SIM (1:1)", "PRO_FEEL", "DRIFT_FUN"]
+	for fi in range(3):
+		var fb := Button.new()
+		fb.text = feel_names[fi]
+		fb.custom_minimum_size = Vector2(138, 44)
+		fb.add_theme_font_size_override("font_size", 15)
+		_attach_hover_anim(fb)
+		var f_idx := fi
+		fb.pressed.connect(func():
+			_update_feel_mode_btns(f_idx)
+			tuning_changed.emit("feel_mode", float(f_idx))
+		)
+		feel_row.add_child(fb)
+		_set_feel_btns.append(fb)
+	_update_feel_mode_btns(1)
+
+	var fx_row := HBoxContainer.new()
+	fx_row.add_theme_constant_override("separation", 12)
+	vb.add_child(fx_row)
+
+	_set_dyn_cam_btn = _make_toggle_btn("Dinamik Kamera", func():
+		_emit_toggle("dynamic_camera_enabled", _set_dyn_cam_btn, "Dinamik Kamera")
+	)
+	_set_dyn_cam_btn.custom_minimum_size = Vector2(250, 44)
+	fx_row.add_child(_set_dyn_cam_btn)
+
+	_set_vignette_btn = _make_toggle_btn("Hız Vignette", func():
+		_emit_toggle("speed_vignette_enabled", _set_vignette_btn, "Hız Vignette")
+	)
+	_set_vignette_btn.custom_minimum_size = Vector2(240, 44)
+	fx_row.add_child(_set_vignette_btn)
 
 	var res_lbl := Label.new()
 	res_lbl.text = "Çözünürlük:  1280×720 HD  ·  Video Yakalama:  30 FPS"

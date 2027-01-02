@@ -380,6 +380,9 @@ func _push_tuning_context(vehicle: VehicleController) -> void:
 		"tcs_enabled": vehicle.tcs_enabled,
 		"esc_enabled": vehicle.esc_enabled,
 		"speed_steer_enabled": vehicle.speed_steer_enabled,
+		"feel_mode": vehicle.feel_mode,
+		"dynamic_camera_enabled": vehicle.dynamic_camera_enabled,
+		"speed_vignette_enabled": vehicle.speed_vignette_enabled,
 		"steer_sensitivity": steer_sens,
 		"use_custom_speed_curve": use_custom_curve,
 		"speed_steer_curve": curve_ys,
@@ -426,6 +429,23 @@ func _on_tuning_changed(key: String, value: float) -> void:
 			if _active_vehicle.input_mgr != null:
 				var idx := int(key.substr(9))
 				_active_vehicle.input_mgr.set_speed_steer_curve_point(idx, value)
+		"feel_mode":
+			if _active_vehicle.has_method("set_feel_mode"):
+				_active_vehicle.call("set_feel_mode", int(round(value)))
+			if _active_vehicle.has_signal("state_changed"):
+				_active_vehicle.emit_signal("state_changed")
+		"dynamic_camera_enabled":
+			var dcam_on := (value > 0.5)
+			if _active_vehicle.has_method("set_dynamic_camera"):
+				_active_vehicle.call("set_dynamic_camera", dcam_on)
+			else:
+				_active_vehicle.dynamic_camera_enabled = dcam_on
+			if _active_vehicle.has_signal("state_changed"):
+				_active_vehicle.emit_signal("state_changed")
+		"speed_vignette_enabled":
+			_active_vehicle.speed_vignette_enabled = (value > 0.5)
+			if _active_vehicle.has_signal("state_changed"):
+				_active_vehicle.emit_signal("state_changed")
 				var was_off := not _active_vehicle.speed_steer_enabled
 				_active_vehicle.speed_steer_enabled = true
 				_active_vehicle.input_mgr.save_config()

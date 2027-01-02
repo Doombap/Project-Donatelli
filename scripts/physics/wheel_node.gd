@@ -49,7 +49,9 @@ var tire_hot_grip_min: float = 0.86 ## Overheated grip floor (+35C above opt_max
 var tire_wear: float = 1.0 ## 1.0 = fresh (100%), 0.0 = worn out (0%)
 var tire_wear_rate: float = 1.0 ## Compound wear multiplier (Street 0.55, Semi-Slick 1.0, Slick 1.45, Drift 0.75)
 var tire_smoke_mult: float = 1.0 ## Compound smoke sensitivity (Drift = 1.35)
-var tire_slide_bonus: float = 0.0 ## Extra progressive sliding plateau for Drift compound
+var tire_slide_bonus: float = 0.0
+var feel_plateau_bonus: float = 0.45 ## Widens peak slip-angle plateau without inflating peak grip (0.0 in SIM)
+var virtual_track_scale: float = 1.08 ## Teardown virtual track width multiplier for chassis stability (1.0 in SIM) ## Extra progressive sliding plateau for Drift compound
 var tire_psi: float = 32.0 ## Live tire pressure (PSI, ideal-gas coupled to Core temp)
 var tire_cold_psi: float = 31.0
 var tire_opt_psi: float = 34.0
@@ -276,6 +278,16 @@ func update_suspension(dt: float, anti_roll_force: float) -> void:
 	var hit_fraction := _shape_cast.get_closest_collision_safe_fraction()
 	var cast_len := rest_length + radius * 0.06
 	var current_len := hit_fraction * cast_len
+	# Guard against Godot ShapeCast3D returning safe_fraction=1.0 on ConcavePolygonShape3D
+	# at large world coordinates or initial sphere overlap while is_colliding() is true:
+	# derive geometric strut length directly from contact_point along the suspension down-axis.
+	var sphere_r := radius * 0.94
+	var down_axis := -global_transform.basis.y
+	var geom_len := (contact_point - global_position).dot(down_axis) - sphere_r
+	if hit_fraction >= 0.999 and geom_len < rest_length:
+		current_len = maxf(geom_len, 0.0)
+	else:
+		current_len = minf(current_len, maxf(geom_len, 0.0))
 	compression = clampf(rest_length - current_len, 0.0, max_travel)
 	var raw_comp_vel := clampf((compression - prev_compression) / maxf(dt, 0.0001), -4.5, 4.5)
 	compression_vel = lerpf(compression_vel, raw_comp_vel, clampf(dt * 28.0, 0.0, 1.0))
@@ -304,6 +316,12 @@ func update_suspension(dt: float, anti_roll_force: float) -> void:
 	normal_load = target_load if not was_grounded else lerpf(normal_load, target_load, clampf(dt * 52.0, 0.0, 1.0))
 
 	var force_pos := global_position - _body.global_position
+	# Teardown-inspired invisible virtual track width: widens vertical support lever arm slightly
+	# without touching visual wheel alignment so SUVs & fast corners feel planted and composed.
+	if absf(virtual_track_scale - 1.0) > 0.001:
+		var lat_axis := _body.global_transform.basis.x
+		var lat_off := force_pos.dot(lat_axis)
+		force_pos += lat_axis * (lat_off * (virtual_track_scale - 1.0))
 	_body.apply_force(contact_normal * normal_load, force_pos)
 
 
@@ -451,7 +469,8 @@ func step_tire_substep(
 		side_sign,
 		_eff_slip_ratio,
 		_eff_slip_angle,
-		tire_slide_bonus
+		tire_slide_bonus,
+		feel_plateau_bonus
 	)
 
 	# 3. True Semi-Implicit Wheel Spin ODE with exact relaxed-slip Jacobian:
@@ -591,10 +610,10 @@ func _update_visuals(dt: float, slip_intensity: float) -> void:
 
 	if _particles:
 		var speed_mps := _body.linear_velocity.length()
-		var smoke_thresh := maxf(current_surface.particle_slip_threshold, 1.15) / maxf(tire_smoke_mult, 0.5)
-		var spin_thresh := 0.35 / maxf(tire_smoke_mult, 0.5)
+		var smoke_thresh := maxf(current_surface.particle_slip_threshold * 0.85, 0.88) / maxf(tire_smoke_mult, 0.5)
+		var spin_thresh := 0.28 / maxf(tire_smoke_mult, 0.5)
 		var emit := is_grounded and (
-			(slip_intensity > smoke_thresh and speed_mps > (5.5 if tire_smoke_mult > 1.1 else 8.0))
+			(slip_intensity > smoke_thresh and speed_mps > (4.5 if tire_smoke_mult > 1.1 else 6.5))
 			or (absf(last_tire_output.slip_ratio) > spin_thresh and speed_mps > 1.5)
 			or (current_surface.audio_profile in ["dirt", "gravel"] and speed_mps > 8.5)
 		)
@@ -604,4 +623,6 @@ func _update_visuals(dt: float, slip_intensity: float) -> void:
 			var outward_offset := _body.global_transform.basis.x * (side_sign * (width * 0.65 + 0.08))
 			var rearward_offset := _body.global_transform.basis.z * 0.28
 			_particles.global_position = contact_point + contact_normal * 0.05 + outward_offset + rearward_offset
-			_particle_mat.color = current_surface.particle_color
+			var slide_alpha := clampf(lerpf(0.28, 0.62, clampf((slip_intensity - 0.85) * 1.3, 0.0, 1.0)), 0.28, 0.65)
+			var pcol := current_surface.particle_color
+			_particle_mat.color = Color(pcol.r, pcol.g, pcol.b, maxf(pcol.a, slide_alpha))
